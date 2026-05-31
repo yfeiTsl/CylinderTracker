@@ -1,0 +1,600 @@
+{% extends 'base.html' %}
+
+{% block title %}邮件推送{% endblock %}
+
+{% block content %}
+<style>
+    .cyl-picker-wrap {
+        border: 1px solid #e5e7eb;
+        border-radius: 10px;
+        background: #fff;
+    }
+    .cyl-picker-header {
+        background: #f8fafc;
+        border-bottom: 1px solid #e5e7eb;
+        padding: 8px 10px;
+        font-weight: 700;
+    }
+    .cyl-picker-body {
+        max-height: 300px;
+        overflow-y: auto;
+    }
+    .cyl-picker-table td,
+    .cyl-picker-table th {
+        font-size: 0.86rem;
+        vertical-align: middle;
+    }
+    .rule-preview-box {
+        border: 1px solid #dbeafe;
+        background: #f0f9ff;
+        border-radius: 8px;
+        padding: 10px 12px;
+    }
+    .picker-filter-control {
+        height: 38px;
+    }
+</style>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h3 class="fw-bold mb-0"><i class="bi bi-envelope-paper text-primary me-2"></i>邮件推送</h3>
+    <button class="btn btn-primary shadow-sm fw-bold" type="button" data-bs-toggle="modal" data-bs-target="#addRuleModal" onclick="openCreateRuleModal()">
+        <i class="bi bi-plus-circle me-1"></i>新增推送规则
+    </button>
+</div>
+
+<div class="card shadow-sm mb-3 border-0">
+    <div class="card-body bg-light rounded-3 py-3 d-flex justify-content-between align-items-center">
+        <div class="small text-muted">规则视图切换</div>
+        <div class="btn-group" role="group" aria-label="推送范围切换">
+            <input type="radio" class="btn-check" name="ruleScope" id="ruleScopeAll" value="all" autocomplete="off" checked onchange="applyRuleScopeFilter()">
+            <label class="btn btn-outline-primary" for="ruleScopeAll">所有推送</label>
+
+            <input type="radio" class="btn-check" name="ruleScope" id="ruleScopeMine" value="mine" autocomplete="off" onchange="applyRuleScopeFilter()">
+            <label class="btn btn-outline-primary" for="ruleScopeMine">我的推送</label>
+        </div>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white py-3">
+        <h5 class="mb-0 fw-bold"><i class="bi bi-ui-checks me-2"></i>当前推送规则</h5>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th>所属用户</th>
+                        <th>适用气缸</th>
+                        <th>推送条件</th>
+                        <th>触发计划</th>
+                        <th>收件人/抄送</th>
+                        <th>自动主题</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for rule in rules %}
+                    {% set meta = rule_scope_meta.get(rule.id, {'count': 0, 'preview': '无'}) %}
+                    {% set schedule_key = (rule.schedule_type or ('once' if rule.frequency == 'once' else ('weekly' if rule.frequency == 'weekly' else 'daily'))) %}
+                    {% set can_manage = (rule.owner_user_id == current_user_id) %}
+                    {% set cond_type = 'new_cycle' if rule.condition_new_cycle else ('near_overdue' if rule.condition_near_overdue else 'new_cycle') %}
+                    <tr class="email-rule-row" data-owner-id="{{ rule.owner_user_id or 0 }}" data-rule-id="{{ rule.id }}" data-condition-type="{{ cond_type }}" data-schedule-type="{{ schedule_key }}" data-schedule-time="{{ rule.schedule_time or '08:00' }}" data-schedule-weekday="{{ rule.schedule_weekday if rule.schedule_weekday is not none else 0 }}" data-target-email="{{ rule.target_email or '' }}" data-cc-emails="{{ rule.cc_emails or '' }}">
+                        <td>{{ rule.owner.username if rule.owner else '管理员' }}</td>
+                        <td>
+                            <div class="fw-semibold">{{ meta.count }} 台</div>
+                            <div class="small text-muted text-truncate" style="max-width:220px;" title="{{ meta.preview }}">{{ meta.preview }}</div>
+                        </td>
+                        <td class="small">
+                            {% if rule.condition_new_cycle %}<span class="badge bg-primary-subtle text-primary me-1">新周期</span>{% endif %}
+                            {% if rule.condition_near_overdue %}<span class="badge bg-warning-subtle text-warning me-1">快逾期</span>{% endif %}
+                            {% if not rule.condition_new_cycle and not rule.condition_near_overdue %}
+                            <span class="text-muted">未设置</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if schedule_key == 'weekly' %}
+                                每周{{ weekday_labels.get((rule.schedule_weekday if rule.schedule_weekday is not none else 0), '周一') }} {{ rule.schedule_time or '08:00' }}
+                            {% elif schedule_key == 'once' %}
+                                条件命中仅推送一次（再次命中再推送）
+                            {% else %}
+                                每日 {{ rule.schedule_time or '08:00' }}
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="small">To: {{ rule.target_email or '-' }}</div>
+                            <div class="small text-muted">Cc: {{ rule.cc_emails or '-' }}</div>
+                        </td>
+                        <td class="text-truncate" style="max-width:220px;" title="{{ rule.subject or '自动生成' }}">{{ rule.subject or '自动生成' }}</td>
+                        <td>
+                            {% if can_manage %}
+                            <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#addRuleModal" onclick="openEditRuleModal({{ rule.id }})">编辑</button>
+                            <form action="{{ url_for('test_email_rule', rule_id=rule.id) }}" method="POST" style="display:inline;">
+                                <button type="submit" class="btn btn-sm btn-outline-info">测试推送</button>
+                            </form>
+                            <form action="{{ url_for('delete_email_rule', rule_id=rule.id) }}" method="POST" style="display:inline;">
+                                <button type="submit" class="btn btn-sm btn-outline-danger" onclick="return confirm('确认删除该规则？')">删除</button>
+                            </form>
+                            {% else %}
+                            <span class="small text-muted">仅可查看</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                    <tr id="emailRuleEmptyRow" style="display:none;"><td colspan="7" class="text-center text-muted">当前视图暂无推送规则</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-header bg-white">
+        <h5 class="mb-0">最近推送记录 (Top 50)</h5>
+    </div>
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle text-sm" style="font-size: 0.9rem;">
+                <thead class="table-light">
+                    <tr>
+                        <th>推送时间</th>
+                        <th>规则ID</th>
+                        <th>状态</th>
+                        <th>推送内容简介</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for rec in records %}
+                    <tr>
+                        <td>{{ rec.push_date.strftime('%Y-%m-%d %H:%M') }}</td>
+                        <td>{{ rec.rule_id }}</td>
+                        <td>
+                            {% if rec.status == 'success' %}
+                            <span class="badge bg-success">成功</span>
+                            {% else %}
+                            <span class="badge bg-danger">失败</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-truncate" style="max-width:360px;">{{ rec.content }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="4" class="text-center text-muted">暂无推送记录</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="addRuleModal" tabindex="-1">
+  <div class="modal-dialog modal-xl">
+    <div class="modal-content">
+            <form id="emailRuleForm" action="{{ url_for('add_email_rule') }}" method="POST" onsubmit="return prepareSelectedCylindersBeforeSubmit();">
+          <div class="modal-header bg-light">
+                        <h5 class="modal-title fw-bold" id="emailRuleModalTitle">新增邮件推送规则</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body">
+            <div class="mb-3 p-3 border rounded-3">
+                <div class="fw-bold mb-2">1. 选择适用气缸</div>
+                <div class="small text-muted mb-2">支持模糊搜索、区域筛选（含“仅我的区域”）、工位筛选、晃动量范围筛选；左侧筛选后由用户手动加入右侧。</div>
+                <div class="row g-2 mb-2" id="pickerFilterRow">
+                    <div class="col-md-3">
+                        <input type="text" id="pickerKeyword" class="form-control picker-filter-control" placeholder="模糊搜索区域/工位" onkeyup="renderPickerTables()">
+                    </div>
+                    <div class="col-md-3">
+                        <select id="pickerAreaFilter" class="form-select picker-filter-control" onchange="renderPickerTables()">
+                            <option value="">所有区域</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <select id="pickerLocationFilter" class="form-select picker-filter-control" onchange="renderPickerTables()">
+                            <option value="">所有工位</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <select id="pickerShakeRangeFilter" class="form-select picker-filter-control" onchange="renderPickerTables()">
+                            <option value="">所有晃动量范围</option>
+                            <option value="0">0 mm</option>
+                            <option value="0-2">0-2 mm</option>
+                            <option value="2-5">2-5 mm</option>
+                            <option value="5+">>= 5 mm</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="d-flex justify-content-end mb-2">
+                    <button class="btn btn-outline-secondary btn-sm" type="button" onclick="resetPickerFilters()">重置筛选</button>
+                </div>
+
+                <div class="row g-2">
+                    <div class="col-md-6">
+                        <div class="cyl-picker-wrap">
+                            <div class="cyl-picker-header d-flex justify-content-between align-items-center">
+                                <span>左侧：筛选后气缸清单</span>
+                                <button class="btn btn-sm btn-outline-primary" type="button" onclick="addFilteredCylinders()">加入筛选结果</button>
+                            </div>
+                            <div class="cyl-picker-body">
+                                <table class="table table-sm mb-0 cyl-picker-table">
+                                    <thead class="table-light" style="position:sticky;top:0;z-index:1;">
+                                        <tr>
+                                            <th>区域</th>
+                                            <th>工位</th>
+                                            <th style="width:90px;">操作</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="filteredCylinderTableBody">
+                                        <tr><td colspan="3" class="text-center text-muted py-3">暂无数据</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="cyl-picker-wrap">
+                            <div class="cyl-picker-header d-flex justify-content-between align-items-center">
+                                <span>右侧：已选中加入清单</span>
+                                <button class="btn btn-sm btn-outline-danger" type="button" onclick="clearSelectedCylinders()">清空已选</button>
+                            </div>
+                            <div class="cyl-picker-body">
+                                <table class="table table-sm mb-0 cyl-picker-table">
+                                    <thead class="table-light" style="position:sticky;top:0;z-index:1;">
+                                        <tr>
+                                            <th>区域</th>
+                                            <th>工位</th>
+                                            <th style="width:90px;">操作</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="selectedCylinderTableBody">
+                                        <tr><td colspan="3" class="text-center text-muted py-3">未选择气缸</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="small text-muted mt-2" id="selectedCountText">已选择 0 台</div>
+                <div id="selectedCylinderInputs"></div>
+            </div>
+
+            <div class="mb-3 p-3 border rounded-3">
+                <div class="fw-bold mb-2">2. 确定推送条件</div>
+                <div class="form-check mb-2">
+                    <input class="form-check-input rule-cond" type="radio" name="condition_type" id="conditionNewCycle" value="new_cycle" checked onchange="syncRulePreview()">
+                    <label class="form-check-label" for="conditionNewCycle">新周期产生时推送相关气缸</label>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input rule-cond" type="radio" name="condition_type" id="conditionNearOverdue" value="near_overdue" onchange="syncRulePreview()">
+                    <label class="form-check-label" for="conditionNearOverdue">任务快逾期时推送相关气缸（周提前1天，双周提前3天，月及以上提前7天）</label>
+                </div>
+                <div class="small text-muted mt-2">每条规则仅允许一个触发条件；如需两类提醒，请创建两条规则。</div>
+            </div>
+
+            <div class="mb-3 p-3 border rounded-3">
+                <div class="fw-bold mb-2">3. 推送时间</div>
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-3">
+                        <label class="form-label">触发类型</label>
+                        <select class="form-select" name="schedule_type" id="scheduleType" onchange="toggleScheduleControls(); syncRulePreview();">
+                            <option value="daily">每天触发</option>
+                            <option value="weekly">每周触发</option>
+                            <option value="once">条件命中仅推送一次</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">触发时间</label>
+                        <input type="time" class="form-control" name="schedule_time" id="scheduleTime" value="08:00" onchange="syncRulePreview()">
+                    </div>
+                    <div class="col-md-3" id="scheduleWeekdayWrap" style="display:none;">
+                        <label class="form-label">周几触发</label>
+                        <select class="form-select" name="schedule_weekday" id="scheduleWeekday" onchange="syncRulePreview()">
+                            <option value="0">周一</option>
+                            <option value="1">周二</option>
+                            <option value="2">周三</option>
+                            <option value="3">周四</option>
+                            <option value="4">周五</option>
+                            <option value="5">周六</option>
+                            <option value="6">周日</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="small text-muted mt-2">选择“条件命中仅推送一次”时，无需选择日期，系统在条件首次命中时推送1次，下一次再次命中时再推送。</div>
+            </div>
+
+            <div class="mb-3 p-3 border rounded-3">
+                <div class="fw-bold mb-2">4. 收件人和抄送人</div>
+                <div class="row g-2">
+                    <div class="col-md-6">
+                        <label class="form-label">收件人(To)</label>
+                        <input type="text" name="target_email" id="targetEmail" class="form-control" value="{{ default_email }}" placeholder="多人用 ; 分隔，如 a; b@tesla.com" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">抄送(Cc)</label>
+                        <input type="text" name="cc_emails" id="ccEmails" class="form-control" value="{{ default_email }}" placeholder="多人用 ; 分隔，默认同收件人">
+                    </div>
+                </div>
+            </div>
+
+            <div class="mb-1 p-3 border rounded-3 bg-light">
+                <div class="fw-bold mb-2">5. 主题与内容自动生成（可测试）</div>
+                <div class="rule-preview-box">
+                    <div class="small mb-1"><span class="text-muted">主题预览：</span><span id="previewSubject" class="fw-semibold">-</span></div>
+                    <div class="small text-muted" id="previewBody">-</div>
+                </div>
+            </div>
+          </div>
+          <div class="modal-footer bg-light">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                        <button type="submit" class="btn btn-primary fw-bold" id="emailRuleSubmitBtn">保存规则</button>
+          </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+const cylinderPickerRows = {{ cylinder_picker_rows | tojson }};
+const ruleSelectedIdsMap = {{ rule_selected_ids_map | tojson }};
+const defaultScopeIds = new Set({{ default_scope_ids | tojson }});
+const myArea = {{ my_area | tojson }};
+const selectedCylinderIds = new Set({{ default_scope_ids | tojson }});
+const currentUserId = Number({{ current_user_id | tojson }});
+const createRuleAction = {{ url_for('add_email_rule') | tojson }};
+
+function applyRuleScopeFilter() {
+    const scopeEl = document.querySelector('input[name="ruleScope"]:checked');
+    const scope = scopeEl ? scopeEl.value : 'all';
+    let visibleCount = 0;
+    document.querySelectorAll('.email-rule-row').forEach(function(row) {
+        const ownerId = Number(row.getAttribute('data-owner-id') || 0);
+        const hit = scope === 'all' || ownerId === currentUserId;
+        row.style.display = hit ? '' : 'none';
+        if (hit) visibleCount += 1;
+    });
+
+    const emptyRow = document.getElementById('emailRuleEmptyRow');
+    if (emptyRow) {
+        emptyRow.style.display = visibleCount === 0 ? '' : 'none';
+    }
+}
+
+function openCreateRuleModal() {
+    const form = document.getElementById('emailRuleForm');
+    form.action = createRuleAction;
+    document.getElementById('emailRuleModalTitle').textContent = '新增邮件推送规则';
+    document.getElementById('emailRuleSubmitBtn').textContent = '保存规则';
+
+    selectedCylinderIds.clear();
+    defaultScopeIds.forEach(id => selectedCylinderIds.add(Number(id)));
+
+    document.getElementById('conditionNewCycle').checked = true;
+    document.getElementById('conditionNearOverdue').checked = false;
+    document.getElementById('scheduleType').value = 'daily';
+    document.getElementById('scheduleTime').value = '08:00';
+    document.getElementById('scheduleWeekday').value = '0';
+    document.getElementById('targetEmail').value = {{ default_email | tojson }};
+    document.getElementById('ccEmails').value = {{ default_email | tojson }};
+
+    toggleScheduleControls();
+    renderPickerTables();
+    syncRulePreview();
+}
+
+function openEditRuleModal(ruleId) {
+    const form = document.getElementById('emailRuleForm');
+    form.action = `/emails/rule/edit/${ruleId}`;
+    document.getElementById('emailRuleModalTitle').textContent = '编辑邮件推送规则';
+    document.getElementById('emailRuleSubmitBtn').textContent = '保存修改';
+
+    selectedCylinderIds.clear();
+    (ruleSelectedIdsMap[String(ruleId)] || []).forEach(id => selectedCylinderIds.add(Number(id)));
+
+    const row = document.querySelector(`.email-rule-row[data-rule-id="${ruleId}"]`);
+    if (!row) {
+        renderPickerTables();
+        syncRulePreview();
+        return;
+    }
+
+    const condType = (row.getAttribute('data-condition-type') || 'new_cycle').trim();
+    document.getElementById('conditionNewCycle').checked = condType === 'new_cycle';
+    document.getElementById('conditionNearOverdue').checked = condType === 'near_overdue';
+
+    document.getElementById('scheduleType').value = (row.getAttribute('data-schedule-type') || 'daily').trim();
+    document.getElementById('scheduleTime').value = (row.getAttribute('data-schedule-time') || '08:00').trim() || '08:00';
+    document.getElementById('scheduleWeekday').value = (row.getAttribute('data-schedule-weekday') || '0').trim() || '0';
+    document.getElementById('targetEmail').value = (row.getAttribute('data-target-email') || '').trim();
+    document.getElementById('ccEmails').value = (row.getAttribute('data-cc-emails') || '').trim();
+
+    toggleScheduleControls();
+    renderPickerTables();
+    syncRulePreview();
+}
+
+function getLocationFilterKey(locationText) {
+    const raw = (locationText || '').trim();
+    if (!raw) return '';
+    if (raw.includes('-')) return raw.split('-')[0].trim();
+    return raw;
+}
+
+function initPickerFilters() {
+    const areaFilter = document.getElementById('pickerAreaFilter');
+    const locationFilter = document.getElementById('pickerLocationFilter');
+    const areaSet = new Set();
+    const locSet = new Set();
+
+    cylinderPickerRows.forEach(function(row) {
+        if (row.area) areaSet.add(row.area);
+        const key = getLocationFilterKey(row.location);
+        if (key) locSet.add(key);
+    });
+
+    if (myArea) {
+        const mineOpt = document.createElement('option');
+        mineOpt.value = '__mine__';
+        mineOpt.textContent = `仅我的区域（${myArea}）`;
+        areaFilter.appendChild(mineOpt);
+    }
+
+    Array.from(areaSet).sort().forEach(function(area) {
+        const opt = document.createElement('option');
+        opt.value = area;
+        opt.textContent = area;
+        areaFilter.appendChild(opt);
+    });
+    Array.from(locSet).sort().forEach(function(loc) {
+        const opt = document.createElement('option');
+        opt.value = loc;
+        opt.textContent = loc;
+        locationFilter.appendChild(opt);
+    });
+}
+
+function getFilteredRows() {
+    const keyword = (document.getElementById('pickerKeyword').value || '').trim().toLowerCase();
+    const areaVal = (document.getElementById('pickerAreaFilter').value || '').trim();
+    const locVal = (document.getElementById('pickerLocationFilter').value || '').trim();
+    const shakeVal = (document.getElementById('pickerShakeRangeFilter').value || '').trim();
+
+    return cylinderPickerRows.filter(function(row) {
+        const text = `${row.area || ''} ${row.location || ''}`.toLowerCase();
+        const hitKeyword = !keyword || text.includes(keyword);
+        const hitArea = !areaVal || (areaVal === '__mine__' ? (!!myArea && row.area === myArea) : (row.area === areaVal));
+        const hitLoc = !locVal || (getLocationFilterKey(row.location) === locVal);
+        const shake = Number(row.max_shake || 0);
+        let hitShake = true;
+        if (shakeVal === '0') hitShake = Math.abs(shake) < 0.05;
+        else if (shakeVal === '0-2') hitShake = shake > 0 && shake <= 2;
+        else if (shakeVal === '2-5') hitShake = shake > 2 && shake <= 5;
+        else if (shakeVal === '5+') hitShake = shake >= 5;
+        return hitKeyword && hitArea && hitLoc && hitShake;
+    });
+}
+
+function addCylinder(id) {
+    selectedCylinderIds.add(Number(id));
+    renderPickerTables();
+}
+
+function removeCylinder(id) {
+    selectedCylinderIds.delete(Number(id));
+    renderPickerTables();
+}
+
+function addFilteredCylinders() {
+    getFilteredRows().forEach(function(row) {
+        selectedCylinderIds.add(Number(row.id));
+    });
+    renderPickerTables();
+}
+
+function clearSelectedCylinders() {
+    selectedCylinderIds.clear();
+    renderPickerTables();
+}
+
+function resetPickerFilters() {
+    document.getElementById('pickerKeyword').value = '';
+    document.getElementById('pickerAreaFilter').value = '';
+    document.getElementById('pickerLocationFilter').value = '';
+    document.getElementById('pickerShakeRangeFilter').value = '';
+    renderPickerTables();
+}
+
+function renderPickerTables() {
+    const filteredBody = document.getElementById('filteredCylinderTableBody');
+    const selectedBody = document.getElementById('selectedCylinderTableBody');
+
+    const filteredRows = getFilteredRows();
+    const selectedRows = cylinderPickerRows.filter(row => selectedCylinderIds.has(Number(row.id)));
+
+    if (!filteredRows.length) {
+        filteredBody.innerHTML = '<tr><td colspan="3" class="text-center text-muted py-3">无匹配气缸</td></tr>';
+    } else {
+        filteredBody.innerHTML = filteredRows.map(function(row) {
+            return `<tr>
+                <td>${row.area || '-'}</td>
+                <td>${row.location || '-'}</td>
+                <td><button class="btn btn-sm btn-outline-primary" type="button" onclick="addCylinder(${row.id})">加入</button></td>
+            </tr>`;
+        }).join('');
+    }
+
+    if (!selectedRows.length) {
+        selectedBody.innerHTML = '<tr><td colspan="3" class="text-center text-muted py-3">未选择气缸</td></tr>';
+    } else {
+        selectedBody.innerHTML = selectedRows.map(function(row) {
+            return `<tr>
+                <td>${row.area || '-'}</td>
+                <td>${row.location || '-'}</td>
+                <td><button class="btn btn-sm btn-outline-danger" type="button" onclick="removeCylinder(${row.id})">移除</button></td>
+            </tr>`;
+        }).join('');
+    }
+
+    document.getElementById('selectedCountText').textContent = `已选择 ${selectedRows.length} 台`;
+    syncRulePreview();
+}
+
+function prepareSelectedCylindersBeforeSubmit() {
+    if (selectedCylinderIds.size === 0) {
+        alert('请至少选择1台适用气缸。');
+        return false;
+    }
+    const host = document.getElementById('selectedCylinderInputs');
+    host.innerHTML = '';
+    Array.from(selectedCylinderIds).sort((a, b) => a - b).forEach(function(id) {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = 'cylinder_ids';
+        input.value = String(id);
+        host.appendChild(input);
+    });
+    return true;
+}
+
+function toggleScheduleControls() {
+    const typeVal = (document.getElementById('scheduleType').value || 'daily').toLowerCase();
+    document.getElementById('scheduleWeekdayWrap').style.display = typeVal === 'weekly' ? '' : 'none';
+}
+
+function syncRulePreview() {
+    const condTypeEl = document.querySelector('input[name="condition_type"]:checked');
+    const condType = condTypeEl ? condTypeEl.value : '';
+    const scheduleType = (document.getElementById('scheduleType').value || 'daily').toLowerCase();
+    const scheduleTime = (document.getElementById('scheduleTime').value || '08:00');
+    const weekdayText = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'][Number(document.getElementById('scheduleWeekday').value || 0)];
+    const selectedCount = selectedCylinderIds.size;
+
+    let planText = `每日 ${scheduleTime}`;
+    if (scheduleType === 'weekly') {
+        planText = `每${weekdayText} ${scheduleTime}`;
+    } else if (scheduleType === 'once') {
+        planText = '条件命中仅推送一次（再次命中再推送）';
+    }
+
+    let previewSubject = '未选择条件';
+    if (condType === 'new_cycle') {
+        previewSubject = '【翻转缸】晃动量检查新任务提醒';
+    } else if (condType === 'near_overdue') {
+        previewSubject = '【翻转缸】晃动量检查逾期提醒';
+    }
+
+    let previewBody = `系统将按“${planText}”触发；内容采用紧凑表格展示命中清单；当前适用气缸 ${selectedCount} 台。`;
+    if (scheduleType === 'once') {
+        previewBody += ' 同一次条件命中仅提醒一次，后续需等待条件再次命中才会再次提醒。';
+    }
+
+    document.getElementById('previewSubject').textContent = previewSubject;
+    document.getElementById('previewBody').textContent = previewBody;
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    applyRuleScopeFilter();
+    initPickerFilters();
+    toggleScheduleControls();
+    renderPickerTables();
+    syncRulePreview();
+});
+</script>
+{% endblock %}

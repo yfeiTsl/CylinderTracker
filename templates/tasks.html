@@ -1,0 +1,482 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+    .shake-page {
+        width: 100%;
+    }
+    .shake-tabs .nav-link {
+        color: #334155;
+        border: 1px solid #e2e8f0;
+        margin-bottom: 8px;
+        border-radius: 10px;
+        text-align: left;
+        padding: 10px 12px;
+        background: #ffffff;
+        transition: box-shadow 0.2s ease, background-color 0.2s ease;
+    }
+    .shake-tabs .nav-link:hover {
+        animation: shake-tab-bump 0.3s ease;
+        box-shadow: 0 6px 14px rgba(15, 23, 42, 0.12);
+        background: #f8fbff;
+    }
+    .shake-tabs .nav-link.active {
+        color: #0f172a;
+        font-weight: 700;
+        box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15);
+    }
+    .shake-nav-card:hover {
+        transform: none;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+    }
+    @keyframes shake-tab-bump {
+        0% { transform: translateY(0); }
+        50% { transform: translateY(-3px); }
+        100% { transform: translateY(0); }
+    }
+    .shake-tab-meta {
+        font-size: 12px;
+        color: #64748b;
+    }
+    .my-area-todo-badge {
+        min-width: 28px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 999px;
+        font-weight: 700;
+    }
+    .shake-status-badge {
+        min-width: 72px;
+        display: inline-block;
+        text-align: center;
+    }
+    .shake-table th,
+    .shake-table td {
+        vertical-align: middle;
+        white-space: nowrap;
+        font-size: 12px;
+        line-height: 1.2;
+    }
+    .shake-table thead th {
+        font-size: 11px;
+    }
+    .shake-card {
+        border-radius: 12px;
+        border: 1px solid #e2e8f0;
+    }
+    .shake-info-kpi {
+        border-radius: 10px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        padding: 8px 10px;
+        font-size: 13px;
+    }
+    .guide-content {
+        white-space: pre-wrap;
+        line-height: 1.7;
+        color: #334155;
+    }
+    .guide-image {
+        max-width: 100%;
+        border-radius: 10px;
+        border: 1px solid #e2e8f0;
+    }
+    @media (max-width: 1199.98px) {
+        .shake-table th,
+        .shake-table td {
+            white-space: normal;
+        }
+    }
+</style>
+
+<div class="shake-page">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h3 class="fw-bold mb-0"><i class="bi bi-activity text-primary me-2"></i>晃动量检查</h3>
+        <span class="text-muted small">当前日期：{{ today_date }}</span>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-12 col-xl-3">
+            <div class="card shake-card shake-nav-card shadow-sm">
+                <div class="card-header bg-white fw-bold">检查等级导航</div>
+                <div class="card-body">
+                    <div class="nav flex-column shake-tabs">
+                        <a
+                            class="nav-link {% if view_mode == 'guide' %}active{% endif %}"
+                            href="{{ url_for('tasks', view='guide') }}"
+                            style="border-left: 6px solid #0ea5e9;"
+                        >
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div class="fw-semibold">任务说明</div>
+                                <span class="badge bg-info text-white">文档</span>
+                            </div>
+                            <div class="shake-tab-meta mt-1">查看任务要求、执行方法与示意图</div>
+                        </a>
+                        {% for b in shake_buckets %}
+                            {% set stat = bucket_stats.get(b.key, {}) %}
+                            {% set my_todo = stat.get('my_todo', 0) %}
+                            <a
+                                class="nav-link {% if view_mode != 'guide' and selected_tab == b.key %}active{% endif %}"
+                                href="{{ url_for('tasks', tab=b.key, q=filter_q, area=filter_area, status=filter_status, view='list') }}"
+                                style="border-left: 6px solid {{ b.color }};"
+                            >
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <div class="fw-semibold">{{ b.label }}</div>
+                                    {% if my_todo > 0 %}
+                                    <span class="badge bg-danger text-white my-area-todo-badge" title="我的区域待实施任务数量">{{ my_todo }}</span>
+                                    {% else %}
+                                    <span class="badge bg-light text-dark">{{ stat.get('total', 0) }}</span>
+                                    {% endif %}
+                                </div>
+                                <div class="shake-tab-meta mt-1">{{ b.period_label }}</div>
+                                <div class="shake-tab-meta">已完成 {{ stat.get('completed', 0) }} ｜ 待完成 {{ stat.get('pending', 0) }} ｜ 逾期 {{ stat.get('overdue', 0) }}</div>
+                            </a>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-xl-9">
+            {% if view_mode == 'guide' %}
+            <div class="card shake-card shadow-sm">
+                <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0 fw-bold"><i class="bi bi-journal-text me-2"></i>{{ (task_guide.title if task_guide else '任务说明') or '任务说明' }}</h5>
+                    {% if is_admin_user %}
+                    <button class="btn btn-sm btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#taskGuideModal">编辑说明</button>
+                    {% endif %}
+                </div>
+                <div class="card-body">
+                    <h6 class="fw-bold mb-2">任务要求</h6>
+                    <div class="guide-content mb-3">{{ (task_guide.requirement if task_guide and task_guide.requirement else '暂无任务要求，请管理员补充。') }}</div>
+
+                    <h6 class="fw-bold mb-2">执行方法</h6>
+                    <div class="guide-content mb-3">{{ (task_guide.method if task_guide and task_guide.method else '暂无执行方法，请管理员补充。') }}</div>
+
+                    {% if task_guide and task_guide.image_path %}
+                    <div class="mt-2">
+                        <img class="guide-image" src="{{ url_for('static', filename=task_guide.image_path) }}" alt="任务说明图片">
+                    </div>
+                    {% endif %}
+
+                    {% if task_guide and task_guide.updated_by %}
+                    <div class="small text-muted mt-3">最近更新：{{ task_guide.updated_by }}{% if task_guide.updated_at %}（{{ task_guide.updated_at.strftime('%Y-%m-%d %H:%M') }}）{% endif %}</div>
+                    {% endif %}
+                </div>
+            </div>
+            {% else %}
+            <div class="card shadow-sm mb-3 border-0">
+                <div class="card-body bg-light rounded-3 py-3">
+                    <div class="row g-2">
+                        <div class="col-md-4">
+                            <div class="input-group border bg-white rounded-3 shadow-sm" style="overflow: hidden;">
+                                <span class="input-group-text bg-white border-0 text-muted border-end-0"><i class="bi bi-search"></i></span>
+                                <input type="text" id="shakeSearchInput" class="form-control border-0" placeholder="搜索区域/工位/型号/气缸" onkeyup="filterShakeTable()" value="{{ filter_q or '' }}">
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <select id="shakeAreaFilter" class="form-select shadow-sm border-0" onchange="filterShakeTable()">
+                                <option value="">👥 所有区域</option>
+                                {% if show_my_area_filter and my_area %}
+                                <option value="__mine__" {% if filter_area == '__mine__' %}selected{% endif %}>⭐ 仅看我的区域（{{ my_area }}）</option>
+                                {% endif %}
+                                {% for area_val in area_options %}
+                                <option value="{{ area_val }}" {% if filter_area == area_val %}selected{% endif %}>{{ area_val }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <select id="shakeStatusFilter" class="form-select shadow-sm border-0" onchange="filterShakeTable()">
+                                <option value="">📌 所有状态</option>
+                                <option value="pending" {% if filter_status == 'pending' %}selected{% endif %}>待完成</option>
+                                <option value="completed" {% if filter_status == 'completed' %}selected{% endif %}>已完成</option>
+                                <option value="overdue" {% if filter_status == 'overdue' %}selected{% endif %}>逾期</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2 d-flex justify-content-md-end">
+                            <button class="btn btn-outline-secondary shadow-sm text-nowrap w-100" type="button" onclick="resetShakeFilters()">重置</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card shake-card shadow-sm mb-3">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                        <div>
+                            <div class="fw-bold" style="font-size: 1.05rem;">
+                                当前等级：
+                                <span class="badge" style="background: {{ current_bucket.color }}; color: #fff;">{{ current_bucket.label }}</span>
+                            </div>
+                            <div class="text-muted small mt-1">周期规则：{{ current_bucket.period_label }}</div>
+                        </div>
+                        <div class="d-flex gap-2 flex-wrap">
+                            {% set stat = bucket_stats.get(selected_tab, {}) %}
+                            <div class="shake-info-kpi">总数 {{ stat.get('total', 0) }}</div>
+                            <div class="shake-info-kpi">已完成 {{ stat.get('completed', 0) }}</div>
+                            <div class="shake-info-kpi">待完成 {{ stat.get('pending', 0) }}</div>
+                            <div class="shake-info-kpi">逾期 {{ stat.get('overdue', 0) }}</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card shake-card shadow-sm">
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover mb-0 shake-table">
+                            <thead class="table-light">
+                                <tr>
+                                    <th style="width: 60px;">序号</th>
+                                    <th>区域</th>
+                                    <th>工位</th>
+                                    <th>气缸型号</th>
+                                    <th>本周期</th>
+                                    <th>状态</th>
+                                    <th>操作</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% if current_rows %}
+                                    {% for row in current_rows %}
+                                        <tr class="shake-row" data-area="{{ row.area }}" data-status="{{ row.status }}" data-search="{{ (row.simple_name ~ ' ' ~ row.area ~ ' ' ~ row.location ~ ' ' ~ row.model_type ~ ' ' ~ row.code)|lower }}">
+                                            <td>{{ page_start_index + loop.index }}</td>
+                                            <td>{{ row.area }}</td>
+                                            <td>{{ row.location }}</td>
+                                            <td>{{ row.model_type }}</td>
+                                            <td>
+                                                {{ row.cycle_start }}<br>
+                                                <span class="text-muted">~ {{ row.cycle_end }}</span>
+                                            </td>
+                                            <td>
+                                                {% if row.status == 'completed' %}
+                                                    <span class="badge bg-success shake-status-badge">已完成</span>
+                                                    {% if row.cycle_done_time %}
+                                                        <div class="small text-muted mt-1">{{ row.cycle_done_time }}</div>
+                                                    {% endif %}
+                                                {% elif row.status == 'overdue' %}
+                                                    <span class="badge bg-danger shake-status-badge">逾期</span>
+                                                {% else %}
+                                                    <span class="badge bg-secondary shake-status-badge">待完成</span>
+                                                {% endif %}
+                                            </td>
+                                            <td>
+                                                <button
+                                                    type="button"
+                                                    class="btn btn-sm btn-primary open-inspect-modal"
+                                                    data-bs-toggle="modal"
+                                                    data-bs-target="#inspectModal"
+                                                    data-cylinder-id="{{ row.id }}"
+                                                    data-cylinder-simple="{{ row.simple_name }}"
+                                                    data-return-tab="{{ selected_tab }}"
+                                                    data-return-page="{{ page }}"
+                                                    data-status="{{ row.status }}"
+                                                    data-latest-open="{{ '' if row.latest_open is none else ('%.1f'|format(row.latest_open)) }}"
+                                                    data-latest-clamp="{{ '' if row.latest_clamp is none else ('%.1f'|format(row.latest_clamp)) }}"
+                                                >
+                                                    录入最新晃动量
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    {% endfor %}
+                                {% else %}
+                                    <tr>
+                                        <td colspan="7" class="text-center text-muted py-4">当前等级暂无翻转缸数据</td>
+                                    </tr>
+                                {% endif %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            {% if total_pages > 1 %}
+            <div class="d-flex justify-content-between align-items-center mt-3 px-1">
+                <div class="text-muted small">共 {{ total_count }} 条，每页 {{ per_page }} 条</div>
+                <nav aria-label="任务分页">
+                    <ul class="pagination pagination-sm mb-0">
+                        <li class="page-item {% if page <= 1 %}disabled{% endif %}">
+                            <a class="page-link" href="{% if page <= 1 %}#{% else %}{{ url_for('tasks', tab=selected_tab, page=page-1, q=filter_q, area=filter_area, status=filter_status) }}{% endif %}">上一页</a>
+                        </li>
+                        {% for p in page_numbers %}
+                            <li class="page-item {% if p == page %}active{% endif %}">
+                                <a class="page-link" href="{{ url_for('tasks', tab=selected_tab, page=p, q=filter_q, area=filter_area, status=filter_status) }}">{{ p }}</a>
+                            </li>
+                        {% endfor %}
+                        <li class="page-item {% if page >= total_pages %}disabled{% endif %}">
+                            <a class="page-link" href="{% if page >= total_pages %}#{% else %}{{ url_for('tasks', tab=selected_tab, page=page+1, q=filter_q, area=filter_area, status=filter_status) }}{% endif %}">下一页</a>
+                        </li>
+                    </ul>
+                </nav>
+            </div>
+            {% endif %}
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+{% if is_admin_user %}
+<div class="modal fade" id="taskGuideModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <form method="POST" action="{{ url_for('update_task_guide') }}" enctype="multipart/form-data">
+                <div class="modal-header">
+                    <h5 class="modal-title">编辑任务说明</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">标题</label>
+                        <input type="text" class="form-control" name="title" value="{{ (task_guide.title if task_guide else '任务说明') }}" maxlength="120">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">任务要求</label>
+                        <textarea class="form-control" name="requirement" rows="5" placeholder="请输入任务要求...">{{ (task_guide.requirement if task_guide else '') }}</textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">执行方法</label>
+                        <textarea class="form-control" name="method" rows="5" placeholder="请输入执行方法...">{{ (task_guide.method if task_guide else '') }}</textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">说明图片（可选）</label>
+                        <input type="file" class="form-control" name="guide_image" accept="image/png,image/jpeg,image/jpg,image/gif,image/webp">
+                        {% if task_guide and task_guide.image_path %}
+                        <div class="form-check mt-2">
+                            <input class="form-check-input" type="checkbox" value="1" id="removeGuideImage" name="remove_guide_image">
+                            <label class="form-check-label" for="removeGuideImage">删除当前图片</label>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<div class="modal fade" id="inspectModal" tabindex="-1">
+    <div class="modal-dialog modal-md modal-dialog-centered">
+        <div class="modal-content">
+            <form method="POST" action="{{ url_for('tasks_inspect') }}">
+                <input type="hidden" name="cylinder_id" id="inspectCylinderId">
+                <input type="hidden" name="return_tab" id="inspectReturnTab" value="{{ selected_tab }}">
+                <input type="hidden" name="return_page" id="inspectReturnPage" value="{{ page }}">
+                <input type="hidden" name="return_q" id="inspectReturnQ" value="{{ filter_q or '' }}">
+                <input type="hidden" name="return_area" id="inspectReturnArea" value="{{ filter_area or '' }}">
+                <input type="hidden" name="return_status" id="inspectReturnStatus" value="{{ filter_status or '' }}">
+                <input type="hidden" name="allow_repeat" id="inspectAllowRepeat" value="0">
+                <div class="modal-header">
+                    <h5 class="modal-title">录入最新晃动量</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="small text-muted mb-3" id="inspectCylinderText">-</div>
+                    <div class="small text-muted mb-3" id="inspectLatestText">当前最新：-</div>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label">打开位晃动量 (mm)</label>
+                            <input type="number" step="0.1" name="open_shake" class="form-control" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">夹紧位晃动量 (mm)</label>
+                            <input type="number" step="0.1" name="clamp_shake" class="form-control" required>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label">备注（选填）</label>
+                            <textarea name="notes" class="form-control" rows="2" placeholder="可记录异常说明"></textarea>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary">确认保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+let shakeFilterTimer = null;
+
+function applyShakeFilters() {
+    const searchInput = document.getElementById('shakeSearchInput');
+    const areaFilter = document.getElementById('shakeAreaFilter');
+    const statusFilter = document.getElementById('shakeStatusFilter');
+
+    const keyword = (searchInput ? searchInput.value : '').trim();
+    const area = (areaFilter ? areaFilter.value : '').trim();
+    const status = (statusFilter ? statusFilter.value : '').trim();
+
+    const params = new URLSearchParams();
+    params.set('tab', '{{ selected_tab }}');
+    if (keyword) params.set('q', keyword);
+    if (area) params.set('area', area);
+    if (status) params.set('status', status);
+
+    const query = params.toString();
+    const target = "{{ url_for('tasks') }}" + (query ? ('?' + query) : '');
+    window.location.href = target;
+}
+
+function filterShakeTable() {
+    if (shakeFilterTimer) {
+        clearTimeout(shakeFilterTimer);
+    }
+    shakeFilterTimer = setTimeout(applyShakeFilters, 220);
+}
+
+function resetShakeFilters() {
+    const searchInput = document.getElementById('shakeSearchInput');
+    const areaFilter = document.getElementById('shakeAreaFilter');
+    const statusFilter = document.getElementById('shakeStatusFilter');
+    if (searchInput) searchInput.value = '';
+    if (areaFilter) areaFilter.value = '';
+    if (statusFilter) statusFilter.value = '';
+    applyShakeFilters();
+}
+
+(function() {
+    document.querySelectorAll('.open-inspect-modal').forEach(function(btn) {
+        btn.addEventListener('click', function(evt) {
+            const cid = btn.getAttribute('data-cylinder-id') || '';
+            const simpleName = btn.getAttribute('data-cylinder-simple') || '-';
+            const returnTab = btn.getAttribute('data-return-tab') || '{{ selected_tab }}';
+            const returnPage = btn.getAttribute('data-return-page') || '{{ page }}';
+            const status = btn.getAttribute('data-status') || 'pending';
+            const latestOpen = btn.getAttribute('data-latest-open') || '';
+            const latestClamp = btn.getAttribute('data-latest-clamp') || '';
+
+            let allowRepeat = '0';
+            if (status === 'completed') {
+                const ok = window.confirm('本周期已录入，是否确定要再次录入？');
+                if (!ok) {
+                    evt.preventDefault();
+                    evt.stopPropagation();
+                    return;
+                }
+                allowRepeat = '1';
+            }
+
+            document.getElementById('inspectCylinderId').value = cid;
+            document.getElementById('inspectReturnTab').value = returnTab;
+            document.getElementById('inspectReturnPage').value = returnPage;
+            document.getElementById('inspectReturnQ').value = '{{ filter_q or '' }}';
+            document.getElementById('inspectReturnArea').value = '{{ filter_area or '' }}';
+            document.getElementById('inspectReturnStatus').value = '{{ filter_status or '' }}';
+            document.getElementById('inspectAllowRepeat').value = allowRepeat;
+            document.getElementById('inspectCylinderText').textContent = `气缸：${simpleName}`;
+            if (latestOpen && latestClamp) {
+                document.getElementById('inspectLatestText').textContent = `当前最新：打开位 ${latestOpen}mm，夹紧位 ${latestClamp}mm`;
+            } else {
+                document.getElementById('inspectLatestText').textContent = '当前最新：暂无';
+            }
+        });
+    });
+})();
+</script>
+{% endblock %}

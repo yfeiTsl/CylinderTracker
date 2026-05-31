@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h3 class="fw-bold"><i class="bi bi-gear text-secondary me-2"></i>检查频次 规则配置</h3>
+    <button class="btn btn-primary shadow-sm" data-bs-toggle="modal" data-bs-target="#addRuleModal">
+        <i class="bi bi-plus-lg me-1"></i> 新增频次规则
+    </button>
+</div>
+
+<div class="card shadow-sm mb-3 border-0">
+    <div class="card-body bg-light rounded-3 py-3">
+        <div class="row g-2">
+            <div class="col-md-6">
+                <div class="input-group border bg-white rounded-3 shadow-sm" style="overflow: hidden;">
+                    <span class="input-group-text bg-white border-0 text-muted border-end-0"><i class="bi bi-search"></i></span>
+                    <input type="text" id="ruleSearchInput" class="form-control border-0" placeholder="搜索晃动量区间或频次" onkeyup="filterRulesTable()">
+                </div>
+            </div>
+            <div class="col-md-4">
+                <select id="ruleFrequencyFilter" class="form-select shadow-sm border-0" onchange="filterRulesTable()">
+                    <option value="">📅 所有频次</option>
+                    <option value="day">天</option>
+                    <option value="week">周</option>
+                    <option value="biweek">双周</option>
+                    <option value="month">月</option>
+                    <option value="quarter">3个月</option>
+                </select>
+            </div>
+            <div class="col-md-2 d-flex justify-content-md-end">
+                <button class="btn btn-outline-secondary shadow-sm text-nowrap w-100" type="button" onclick="resetRulesFilters()">重置</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow border-0 rounded-4">
+    <div class="card-body p-0">
+        <table class="table table-hover align-middle mb-0 text-center">
+            <thead class="table-light">
+                <tr>
+                    <th class="py-3">范围下限 (mm)</th>
+                    <th>范围上限 (mm)</th>
+                    <th>目标检查频次</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in rules %}
+                <tr class="rule-row" data-frequency="{{ r.frequency }}" data-search="{{ (r.min_shake|string ~ ' ' ~ r.max_shake|string ~ ' ' ~ r.frequency)|lower }}">
+                    <td class="py-3">{{ r.min_shake }}</td>
+                    <td>{{ r.max_shake }}</td>
+                    <td>
+                        {% if r.frequency == 'day' %}
+                            <span class="badge bg-danger">天</span>
+                        {% elif r.frequency == 'week' %}
+                            <span class="badge bg-warning text-dark">周</span>
+                        {% elif r.frequency == 'biweek' %}
+                            <span class="badge bg-info">双周</span>
+                        {% elif r.frequency == 'month' %}
+                            <span class="badge bg-primary">月</span>
+                        {% elif r.frequency == 'quarter' %}
+                            <span class="badge bg-success">3个月</span>
+                        {% else %}
+                            <span class="badge bg-secondary">{{ r.frequency }}</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <form action="{{ url_for('delete_rule', id=r.id) }}" method="POST" class="d-inline" onsubmit="return confirm('确定删除该规则？');">
+                            <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i> 删除</button>
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="4" class="text-muted py-5">当前尚未配置任何自 定义检查频次规则。</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="modal fade" id="addRuleModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="{{ url_for('add_rule') }}" method="POST">
+                <div class="modal-header">
+                    <h5 class="modal-title">新增频次规则</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-info py-2" style="font-size: 0.9em;">
+                        当气缸的最大晃动量位于所设区间内时，如果规则匹配成功，系统会自动将该气缸的检查频次调整为目标频次。包含下限，不含上限。
+                    </div>
+                    <div class="mb-3">
+                        <label>最小晃动量 (>=) mm</label>
+                        <input type="number" step="0.01" name="min_shake" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label>最大晃动量 (<) mm</label>
+                        <input type="number" step="0.01" name="max_shake" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label>目标频次</label>
+                        <select name="frequency" class="form-select">
+                            <option value="day">天</option>
+                            <option value="week" selected>周</option>
+                            <option value="biweek">双周</option>
+                            <option value="month">月</option>
+                            <option value="quarter">3个月</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-primary">保存规则</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+function filterRulesTable() {
+    const keyword = (document.getElementById('ruleSearchInput').value || '').trim().toLowerCase();
+    const frequency = (document.getElementById('ruleFrequencyFilter').value || '').trim().toLowerCase();
+
+    document.querySelectorAll('.rule-row').forEach(function(row) {
+        const searchText = (row.getAttribute('data-search') || '').toLowerCase();
+        const freqText = (row.getAttribute('data-frequency') || '').toLowerCase();
+        const hit = (!keyword || searchText.includes(keyword)) && (!frequency || freqText === frequency);
+        row.style.display = hit ? '' : 'none';
+    });
+}
+
+function resetRulesFilters() {
+    document.getElementById('ruleSearchInput').value = '';
+    document.getElementById('ruleFrequencyFilter').value = '';
+    filterRulesTable();
+}
+</script>
+{% endblock %}

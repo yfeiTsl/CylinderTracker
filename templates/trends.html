@@ -1,0 +1,813 @@
+{% extends "base.html" %}
+{% block content %}
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+
+<style>
+    .change-filter-card,
+    .change-cylinder-card,
+    .change-list-card,
+    .change-chart-card {
+        border-radius: 12px;
+        border: 1px solid #e5e7eb;
+    }
+    .change-fixed-table-wrap {
+        max-height: 320px;
+        overflow-y: auto;
+    }
+    .change-cylinder-table-wrap {
+        --cyl-header-height: 42px;
+        --cyl-row-height: 42px;
+        height: calc(var(--cyl-header-height) + var(--cyl-row-height) * 10);
+        overflow-y: auto;
+    }
+    .change-cylinder-table-wrap thead th {
+        height: var(--cyl-header-height);
+    }
+    .change-cylinder-table-wrap tbody td {
+        height: var(--cyl-row-height);
+    }
+    .cylinder-pick-row {
+        cursor: pointer;
+    }
+    .cylinder-pick-row.active {
+        background: #e7f1ff;
+    }
+    .change-table-sm th,
+    .change-table-sm td {
+        font-size: 0.88rem;
+    }
+    .change-table-sm thead th {
+        font-size: 0.82rem;
+    }
+    .change-type-dot {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        margin-right: 6px;
+        vertical-align: middle;
+    }
+    #changeChart {
+        height: 420px;
+    }
+</style>
+
+<div class="mb-3">
+    <h3 class="fw-bold mb-1"><i class="bi bi-diagram-3 text-primary me-2"></i>变化点记录</h3>
+    <div class="text-muted small">支持搜索、筛选、选择气缸，统一查看并管理全部变化点。</div>
+</div>
+
+<div class="card change-filter-card shadow-sm mb-3 border-0">
+    <div class="card-body bg-light rounded-3 py-3">
+        <div class="row g-2">
+            <div class="col-md-2">
+                <div class="input-group border bg-white rounded-3 shadow-sm" style="overflow: hidden;">
+                    <span class="input-group-text bg-white border-0 text-muted border-end-0"><i class="bi bi-search"></i></span>
+                    <input id="filterKeyword" type="text" class="form-control border-0" placeholder="模糊搜索..." onkeyup="filterTable()">
+                </div>
+            </div>
+            <div class="col-md-2">
+                <select id="filterArea" class="form-select shadow-sm border-0" onchange="filterTable()">
+                    <option value="">👥 所有区域</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select id="filterLocation" class="form-select shadow-sm border-0" onchange="filterTable()">
+                    <option value="">📍 所有工位</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select id="filterShakeRange" class="form-select shadow-sm border-0" onchange="filterTable()">
+                    <option value="">📊 所有晃动量范围</option>
+                    <option value="0">0 mm</option>
+                    <option value="0-2">0-2 mm</option>
+                    <option value="2-5">2-5 mm</option>
+                    <option value="5+">>= 5 mm</option>
+                </select>
+            </div>
+            <div class="col-md-2 d-flex justify-content-md-end">
+                <button class="btn btn-outline-secondary shadow-sm text-nowrap w-100" onclick="resetFilters()">重置</button>
+            </div>
+        </div>
+        <div class="mt-3 d-flex justify-content-between align-items-center">
+            <div class="text-muted small" id="cylinderListSummary">翻转缸总数：0</div>
+        </div>
+    </div>
+</div>
+
+<div class="card change-cylinder-card shadow-sm mb-3">
+    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+        <h5 class="mb-0 fw-bold"><i class="bi bi-card-list me-2"></i>翻转缸列表</h5>
+        <span class="text-muted small" id="selectedCylinderText">请先在列表中选择一个气缸</span>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive change-cylinder-table-wrap">
+            <table class="table table-hover align-middle mb-0 text-center change-table-sm">
+                <thead class="table-light" style="position: sticky; top: 0; z-index: 1;">
+                    <tr>
+                        <th style="width: 70px;">序号</th>
+                        <th>区域</th>
+                        <th>工位</th>
+                        <th>气缸</th>
+                        <th>当前最大晃动量</th>
+                    </tr>
+                </thead>
+                <tbody id="cylinderTableBody">
+                    <tr><td colspan="5" class="text-muted py-4">加载中...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card change-list-card shadow-sm mb-3" id="changeListCard" style="display: none;">
+    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center gap-2">
+        <h5 class="mb-0 fw-bold"><i class="bi bi-list-ul me-2"></i>所有变化点列表</h5>
+        <button type="button" id="openAddChangePointBtn" class="btn btn-success btn-sm" disabled>
+            <i class="bi bi-plus-circle me-1"></i>手动添加变化点
+        </button>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive change-fixed-table-wrap">
+            <table class="table table-hover align-middle mb-0 text-center change-table-sm">
+                <thead class="table-light">
+                    <tr>
+                        <th>时间</th>
+                        <th>气缸</th>
+                        <th>变化类型</th>
+                        <th>指标</th>
+                        <th>数值(mm)</th>
+                        <th>说明</th>
+                        <th>记录人</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody id="changePointTableBody">
+                    <tr><td colspan="8" class="text-muted py-4">加载中...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card change-chart-card shadow-sm mb-3" id="changeChartCard" style="display: none;">
+    <div class="card-header bg-white py-3">
+        <div class="text-muted small mb-1">趋势监控</div>
+        <h5 class="mb-0 fw-bold"><i class="bi bi-graph-up-arrow me-2"></i>最大晃动量趋势图</h5>
+    </div>
+    <div class="card-body">
+        <div class="text-muted small mb-2">横轴：时间轴；纵轴：最大晃动量(mm)。</div>
+        <div id="changeChart"></div>
+    </div>
+</div>
+
+<div class="modal fade" id="addChangePointModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form method="POST" action="{{ url_for('add_change_point') }}" id="addChangePointForm">
+                <div class="modal-header">
+                    <h5 class="modal-title">手动添加变化点</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label">已选气缸</label>
+                            <input type="hidden" id="manualCylinderId" name="cylinder_id" required>
+                            <div id="manualCylinderText" class="form-control bg-light" style="min-height: 38px;">请先在清单选择气缸</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">变化类型</label>
+                            <select id="manualType" name="event_type" class="form-select">
+                                <option value="inspect">晃动量</option>
+                                <option value="replace">更换了气缸</option>
+                                <option value="repair">更换了零部件</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">变化日期</label>
+                            <input name="event_time" type="date" class="form-control">
+                        </div>
+                        <div class="col-md-6" id="manualOpenShakeWrap">
+                            <label class="form-label">打开位晃动量(mm)</label>
+                            <input id="manualOpenShake" name="open_shake" type="number" step="0.1" class="form-control" placeholder="必填">
+                        </div>
+                        <div class="col-md-6" id="manualClampShakeWrap">
+                            <label class="form-label">夹紧位晃动量(mm)</label>
+                            <input id="manualClampShake" name="clamp_shake" type="number" step="0.1" class="form-control" placeholder="必填">
+                        </div>
+                        <div class="col-md-6" id="manualMetricNameWrap" style="display: none;">
+                            <label class="form-label">指标名称</label>
+                            <input id="manualMetricName" name="metric_name" type="text" class="form-control" placeholder="可选">
+                        </div>
+                        <div class="col-md-6" id="manualNumericValueWrap" style="display: none;">
+                            <label class="form-label">数值(mm)</label>
+                            <input id="manualNumericValue" name="numeric_value" type="number" step="0.1" class="form-control" placeholder="可选">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label">说明</label>
+                            <textarea name="description" rows="3" class="form-control" placeholder="例如：更换后恢复为 0mm"></textarea>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary">保存变化点</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="editChangePointModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form method="POST" id="editChangePointForm">
+                <div class="modal-header">
+                    <h5 class="modal-title">修改变化点</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="small text-muted mb-3" id="editChangePointCylinderText"></div>
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label">变化类型</label>
+                            <select id="editType" name="event_type" class="form-select"></select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">指标名称</label>
+                            <input id="editMetricName" name="metric_name" type="text" class="form-control">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">数值(mm)</label>
+                            <input id="editNumericValue" name="numeric_value" type="number" step="0.1" class="form-control" placeholder="可为空">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">变化日期</label>
+                            <input id="editEventTime" name="event_time" type="date" class="form-control">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label">说明</label>
+                            <textarea id="editDescription" name="description" rows="3" class="form-control"></textarea>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary">保存修改</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+const changeTypeLabels = {{ change_type_labels | tojson }};
+const changeTypeColors = {{ change_type_colors | tojson }};
+const preselectCid = "{{ preselect_cid | safe }}";
+let changeChart = null;
+const changePointMap = {};
+let editChangePointModal = null;
+let addChangePointModal = null;
+let cylinderRows = [];
+let selectedCylinderId = preselectCid && /^\d+$/.test(preselectCid) ? Number(preselectCid) : null;
+let preselectFilterActive = selectedCylinderId !== null;
+
+function escapeHtml(text) {
+    if (text === null || text === undefined) return '';
+    return String(text)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
+function formatOneDecimal(value) {
+    if (value === null || value === undefined || Number.isNaN(Number(value))) return '-';
+    return Number(value).toFixed(1);
+}
+
+function initTypeOptions() {
+    const editType = document.getElementById('editType');
+    Object.entries(changeTypeLabels).forEach(([value, label]) => {
+        const opt3 = document.createElement('option');
+        opt3.value = value;
+        opt3.textContent = label;
+        editType.appendChild(opt3);
+    });
+}
+
+function toDateString(rawText) {
+    if (!rawText) return '';
+    const normalized = String(rawText).trim().replace(' ', 'T');
+    const dt = new Date(normalized);
+    if (!Number.isFinite(dt.getTime())) return '';
+    const pad = n => String(n).padStart(2, '0');
+    return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+}
+
+function openEditChangePointModal(pointId) {
+    const point = changePointMap[String(pointId)];
+    if (!point) return;
+
+    const form = document.getElementById('editChangePointForm');
+    form.action = `/change-points/${point.id}/edit`;
+    document.getElementById('editType').value = point.event_type || 'manual';
+    document.getElementById('editMetricName').value = point.metric_name || '';
+    document.getElementById('editNumericValue').value = point.numeric_value === null ? '' : Number(point.numeric_value);
+    document.getElementById('editEventTime').value = toDateString(point.event_time || '');
+    document.getElementById('editDescription').value = point.description || '';
+    document.getElementById('editChangePointCylinderText').textContent = `气缸：${point.cylinder_simple || point.cylinder_code || '-'}`;
+
+    if (!editChangePointModal) {
+        editChangePointModal = new bootstrap.Modal(document.getElementById('editChangePointModal'));
+    }
+    editChangePointModal.show();
+}
+
+function fillCylinderOptions(cylinders) {
+    cylinderRows = cylinders || [];
+}
+
+function getCylinderById(cid) {
+    const idNum = Number(cid);
+    return cylinderRows.find(row => Number(row.id) === idNum) || null;
+}
+
+function updateAddButtonState() {
+    const btn = document.getElementById('openAddChangePointBtn');
+    if (!btn) return;
+    const enabled = Number.isFinite(Number(selectedCylinderId)) && Number(selectedCylinderId) > 0;
+    btn.disabled = !enabled;
+}
+
+function syncManualTypeFields() {
+    const typeVal = document.getElementById('manualType').value;
+    const openWrap = document.getElementById('manualOpenShakeWrap');
+    const clampWrap = document.getElementById('manualClampShakeWrap');
+    const openInput = document.getElementById('manualOpenShake');
+    const clampInput = document.getElementById('manualClampShake');
+    const metricWrap = document.getElementById('manualMetricNameWrap');
+    const numericWrap = document.getElementById('manualNumericValueWrap');
+    const metricInput = document.getElementById('manualMetricName');
+    const numericInput = document.getElementById('manualNumericValue');
+
+    if (typeVal === 'inspect') {
+        openWrap.style.display = '';
+        clampWrap.style.display = '';
+        openInput.required = true;
+        clampInput.required = true;
+
+        metricWrap.style.display = 'none';
+        numericWrap.style.display = 'none';
+        metricInput.disabled = true;
+        numericInput.disabled = true;
+        metricInput.required = false;
+        numericInput.required = false;
+    } else {
+        openWrap.style.display = 'none';
+        clampWrap.style.display = 'none';
+        openInput.required = false;
+        clampInput.required = false;
+        openInput.value = '';
+        clampInput.value = '';
+
+        metricWrap.style.display = '';
+        numericWrap.style.display = '';
+        metricInput.disabled = false;
+        numericInput.disabled = false;
+        metricInput.placeholder = '可选';
+        numericInput.placeholder = '可选';
+        metricInput.value = '';
+        numericInput.value = '';
+        numericInput.required = false;
+    }
+}
+
+function openAddChangePointModal() {
+    if (!selectedCylinderId) {
+        alert('请先在上方清单选择一个气缸');
+        return;
+    }
+
+    const cylinder = getCylinderById(selectedCylinderId);
+    const cylinderText = cylinder ? (cylinder.simple_name || cylinder.code || '-') : `ID:${selectedCylinderId}`;
+    document.getElementById('manualCylinderId').value = String(selectedCylinderId);
+    document.getElementById('manualCylinderText').textContent = cylinderText;
+    document.getElementById('manualType').value = 'inspect';
+    document.getElementById('manualOpenShake').value = '';
+    document.getElementById('manualClampShake').value = '';
+    document.getElementById('manualMetricName').value = '';
+    document.getElementById('manualNumericValue').value = '';
+    syncManualTypeFields();
+
+    if (!addChangePointModal) {
+        addChangePointModal = new bootstrap.Modal(document.getElementById('addChangePointModal'));
+    }
+    addChangePointModal.show();
+}
+
+function formatOneDecimalText(value) {
+    if (value === null || value === undefined || Number.isNaN(Number(value))) return '-';
+    return `${Number(value).toFixed(1)} mm`;
+}
+
+function getAreaText(row) {
+    return (row.area || row.team || '').trim();
+}
+
+function getLocationText(row) {
+    return (row.location || '').trim();
+}
+
+function getLocationFilterKey(row) {
+    const raw = getLocationText(row);
+    if (!raw) return '';
+    const dashIndex = raw.indexOf('-');
+    if (dashIndex <= 0) {
+        return raw;
+    }
+    return raw.slice(0, dashIndex).trim();
+}
+
+function getShakeRangeKey(val) {
+    const num = Number(val);
+    if (!Number.isFinite(num)) return '';
+    if (Math.abs(num) < 0.000001) return '0';
+    if (num < 2) return '0-2';
+    if (num < 5) return '2-5';
+    return '5+';
+}
+
+function getCurrentFilterValues() {
+    return {
+        keyword: (document.getElementById('filterKeyword').value || '').trim().toLowerCase(),
+        area: (document.getElementById('filterArea').value || '').trim(),
+        location: (document.getElementById('filterLocation').value || '').trim(),
+        range: (document.getElementById('filterShakeRange').value || '').trim()
+    };
+}
+
+function filterRowsByCriteria(criteria, skipKey) {
+    let rows = cylinderRows.slice();
+    if (preselectFilterActive && selectedCylinderId) {
+        rows = rows.filter(row => Number(row.id) === Number(selectedCylinderId));
+    }
+
+    return rows.filter(row => {
+        const area = getAreaText(row);
+        const location = getLocationText(row);
+        const locationKey = getLocationFilterKey(row);
+        const rangeKey = getShakeRangeKey(row.max_shake || 0);
+        const searchText = `${row.simple_name || ''} ${row.code || ''} ${area} ${location} ${row.model_type || ''}`.toLowerCase();
+
+        const hitKeyword = skipKey === 'keyword' ? true : (!criteria.keyword || searchText.includes(criteria.keyword));
+        const hitArea = skipKey === 'area' ? true : (!criteria.area || area === criteria.area);
+        const hitLocation = skipKey === 'location' ? true : (!criteria.location || locationKey === criteria.location);
+        const hitRange = skipKey === 'range' ? true : (!criteria.range || rangeKey === criteria.range);
+
+        return hitKeyword && hitArea && hitLocation && hitRange;
+    });
+}
+
+function populateSelect(selectId, defaultLabel, values, selectedValue) {
+    const sel = document.getElementById(selectId);
+    sel.innerHTML = '';
+
+    const defaultOpt = document.createElement('option');
+    defaultOpt.value = '';
+    defaultOpt.textContent = defaultLabel;
+    sel.appendChild(defaultOpt);
+
+    values.forEach(item => {
+        const opt = document.createElement('option');
+        opt.value = item.value;
+        opt.textContent = item.label;
+        sel.appendChild(opt);
+    });
+
+    const hasSelected = selectedValue && values.some(item => item.value === selectedValue);
+    sel.value = hasSelected ? selectedValue : '';
+}
+
+function refreshDependentFilters() {
+    const criteria = getCurrentFilterValues();
+
+    const areaRows = filterRowsByCriteria(criteria, 'area');
+    const locationRows = filterRowsByCriteria(criteria, 'location');
+    const rangeRows = filterRowsByCriteria(criteria, 'range');
+
+    const areaValues = Array.from(new Set(areaRows.map(r => getAreaText(r)).filter(Boolean)))
+        .sort()
+        .map(v => ({ value: v, label: v }));
+
+    const locationValues = Array.from(new Set(locationRows.map(r => getLocationFilterKey(r)).filter(Boolean)))
+        .sort()
+        .map(v => ({ value: v, label: v }));
+
+    const rangeOrder = ['0', '0-2', '2-5', '5+'];
+    const rangeLabels = {
+        '0': '0 mm',
+        '0-2': '0-2 mm',
+        '2-5': '2-5 mm',
+        '5+': '>= 5 mm'
+    };
+    const rangeSet = new Set(rangeRows.map(r => getShakeRangeKey(r.max_shake || 0)).filter(Boolean));
+    const rangeValues = rangeOrder.filter(key => rangeSet.has(key)).map(key => ({ value: key, label: rangeLabels[key] }));
+
+    populateSelect('filterArea', '👥 所有区域', areaValues, criteria.area);
+    populateSelect('filterLocation', '📍 所有工位', locationValues, criteria.location);
+    populateSelect('filterShakeRange', '📊 所有晃动量范围', rangeValues, criteria.range);
+}
+
+function getFilteredCylinders() {
+    const criteria = getCurrentFilterValues();
+
+    let filteredRows = cylinderRows.filter(row => {
+        const area = getAreaText(row);
+        const location = getLocationText(row);
+        const locationKey = getLocationFilterKey(row);
+        const maxShake = Number(row.max_shake || 0);
+        const rangeKey = getShakeRangeKey(maxShake);
+        const searchText = `${row.simple_name || ''} ${row.code || ''} ${area} ${location} ${row.model_type || ''}`.toLowerCase();
+        const hitKeyword = !criteria.keyword || searchText.includes(criteria.keyword);
+        const hitArea = !criteria.area || area === criteria.area;
+        const hitLocation = !criteria.location || locationKey === criteria.location;
+        const hitRange = !criteria.range || rangeKey === criteria.range;
+        return hitKeyword && hitArea && hitLocation && hitRange;
+    });
+
+    if (preselectFilterActive && selectedCylinderId) {
+        filteredRows = filteredRows.filter(row => Number(row.id) === Number(selectedCylinderId));
+    }
+    return filteredRows;
+}
+
+function renderCylinderTable(rows) {
+    const tbody = document.getElementById('cylinderTableBody');
+    const summary = document.getElementById('cylinderListSummary');
+
+    if (!rows || rows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-muted py-4">暂无匹配的翻转缸</td></tr>';
+        summary.textContent = '翻转缸总数：0';
+        return;
+    }
+
+    tbody.innerHTML = rows.map((row, idx) => {
+        const area = escapeHtml(getAreaText(row) || '-');
+        const location = escapeHtml(getLocationText(row) || '-');
+        const simple = escapeHtml(row.simple_name || row.code || '-');
+        const activeCls = Number(row.id) === Number(selectedCylinderId) ? 'active' : '';
+        return `
+            <tr class="cylinder-pick-row ${activeCls}" data-id="${row.id}">
+                <td>${idx + 1}</td>
+                <td>${area}</td>
+                <td>${location}</td>
+                <td>${simple}</td>
+                <td>${formatOneDecimalText(row.max_shake)}</td>
+            </tr>
+        `;
+    }).join('');
+
+    summary.textContent = `翻转缸总数：${rows.length}`;
+}
+
+function setDetailPanelsVisible(visible) {
+    document.getElementById('changeListCard').style.display = visible ? '' : 'none';
+    document.getElementById('changeChartCard').style.display = visible ? '' : 'none';
+    if (visible && changeChart) {
+        window.setTimeout(function() {
+            changeChart.resize();
+        }, 0);
+    }
+}
+
+function renderTable(events) {
+    const tbody = document.getElementById('changePointTableBody');
+    Object.keys(changePointMap).forEach(k => delete changePointMap[k]);
+
+    if (!events || events.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" class="text-muted py-4">暂无变化点记录</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = events.map(e => {
+        changePointMap[String(e.id)] = e;
+        const color = e.event_color || '#64748b';
+        const typeName = e.event_type_label || e.event_type || '未知';
+        const metricName = e.metric_name ? escapeHtml(e.metric_name) : '-';
+        const numericVal = e.numeric_value === null ? '-' : formatOneDecimal(e.numeric_value);
+        const cylinderName = `${escapeHtml(e.cylinder_simple || e.cylinder_code || '-')}`;
+        return `
+            <tr>
+                <td>${escapeHtml(e.event_time || '')}</td>
+                <td>${cylinderName}</td>
+                <td><span class="change-type-dot" style="background:${color};"></span>${escapeHtml(typeName)}</td>
+                <td>${metricName}</td>
+                <td>${numericVal}</td>
+                <td class="text-start">${escapeHtml(e.description || '-')}</td>
+                <td>${escapeHtml(e.operator || '-')}</td>
+                <td>
+                    <button type="button" class="btn btn-sm btn-outline-primary edit-change-point-btn" data-id="${e.id}">修改</button>
+                </td>
+            </tr>
+        `;
+    }).join('');
+}
+
+function renderChart(events) {
+    const chartEl = document.getElementById('changeChart');
+    if (!changeChart) {
+        changeChart = echarts.init(chartEl);
+        window.addEventListener('resize', function() { changeChart.resize(); });
+    }
+
+    if (!events || events.length === 0) {
+        changeChart.setOption({
+            title: { text: '暂无变化点数据', left: 'center', top: 'middle', textStyle: { color: '#94a3b8', fontSize: 14 } },
+            xAxis: { show: false },
+            yAxis: { show: false },
+            series: []
+        }, true);
+        return;
+    }
+
+    const maxByTs = {};
+    events.forEach(e => {
+        if (!e || e.numeric_value === null || e.numeric_value === undefined) return;
+        const metricName = String(e.metric_name || '');
+        if (metricName && metricName.indexOf('晃动') < 0) return;
+        const ts = new Date(String(e.event_time || '').replace(' ', 'T')).getTime();
+        const numVal = Number(e.numeric_value);
+        if (!Number.isFinite(ts) || !Number.isFinite(numVal)) return;
+        if (!Object.prototype.hasOwnProperty.call(maxByTs, ts) || numVal > maxByTs[ts]) {
+            maxByTs[ts] = numVal;
+        }
+    });
+
+    const lineData = Object.keys(maxByTs)
+        .map(ts => [Number(ts), maxByTs[ts]])
+        .sort((a, b) => a[0] - b[0]);
+
+    if (lineData.length === 0) {
+        changeChart.setOption({
+            title: { text: '暂无晃动量趋势数据', left: 'center', top: 'middle', textStyle: { color: '#94a3b8', fontSize: 14 } },
+            xAxis: { show: false },
+            yAxis: { show: false },
+            series: []
+        }, true);
+        return;
+    }
+
+    changeChart.setOption({
+        tooltip: {
+            trigger: 'axis',
+            formatter: function(params) {
+                if (!params || !params.length) return '';
+                const p = params[0];
+                const dt = new Date(p.value[0]);
+                const pad = n => String(n).padStart(2, '0');
+                const day = `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+                return `${escapeHtml(day)}<br/>最大晃动量：${formatOneDecimal(p.value[1])} mm`;
+            }
+        },
+        grid: { left: '5%', right: '4%', bottom: '10%', top: '10%', containLabel: true },
+        xAxis: {
+            type: 'time',
+            name: '时间轴',
+            nameLocation: 'middle',
+            nameGap: 30,
+            axisLabel: {
+                formatter: function(value) {
+                    const dt = new Date(value);
+                    const pad = n => String(n).padStart(2, '0');
+                    return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+                }
+            }
+        },
+        yAxis: {
+            type: 'value',
+            name: '最大晃动量(mm)',
+            min: function(value) {
+                return Math.min(0, value.min - 0.5);
+            }
+        },
+        series: [{
+            name: '最大晃动量',
+            type: 'line',
+            data: lineData,
+            showSymbol: true,
+            symbol: 'circle',
+            symbolSize: 7,
+            smooth: false,
+            lineStyle: { width: 2, color: '#2563eb' },
+            itemStyle: { color: '#2563eb' }
+        }]
+    }, true);
+}
+
+function loadChangePoints() {
+    if (!selectedCylinderId) {
+        setDetailPanelsVisible(false);
+        document.getElementById('selectedCylinderText').textContent = '请先在列表中选择一个气缸';
+        document.getElementById('changePointTableBody').innerHTML = '<tr><td colspan="8" class="text-muted py-4">请先选择翻转缸</td></tr>';
+        return;
+    }
+
+    const params = new URLSearchParams();
+    params.append('cylinder_id', String(selectedCylinderId));
+
+    fetch(`/api/change-points?${params.toString()}`)
+        .then(r => r.json())
+        .then(data => {
+            setDetailPanelsVisible(true);
+            renderTable(data.events || []);
+            renderChart(data.chart_events || []);
+            document.getElementById('selectedCylinderText').textContent = `已选气缸变化点总数：${(data.events || []).length}`;
+        })
+        .catch(err => {
+            console.error('加载变化点失败', err);
+            document.getElementById('changePointTableBody').innerHTML = '<tr><td colspan="8" class="text-danger py-4">变化点加载失败，请稍后重试</td></tr>';
+        });
+}
+
+function filterTable() {
+    refreshDependentFilters();
+    const rows = getFilteredCylinders();
+    renderCylinderTable(rows);
+
+    if (selectedCylinderId && !rows.some(r => Number(r.id) === Number(selectedCylinderId))) {
+        selectedCylinderId = null;
+        setDetailPanelsVisible(false);
+        document.getElementById('selectedCylinderText').textContent = '请先在列表中选择一个气缸';
+    }
+    updateAddButtonState();
+}
+
+function resetFilters() {
+    preselectFilterActive = false;
+    document.getElementById('filterArea').value = '';
+    document.getElementById('filterLocation').value = '';
+    document.getElementById('filterShakeRange').value = '';
+    document.getElementById('filterKeyword').value = '';
+    filterTable();
+}
+
+function selectCylinder(cylinderId) {
+    selectedCylinderId = Number(cylinderId);
+    document.querySelectorAll('.cylinder-pick-row').forEach(function(row) {
+        row.classList.toggle('active', Number(row.getAttribute('data-id')) === selectedCylinderId);
+    });
+    updateAddButtonState();
+    loadChangePoints();
+}
+
+function initializePage() {
+    initTypeOptions();
+    fetch("{{ url_for('api_cylinders') }}")
+        .then(r => r.json())
+        .then(data => {
+            fillCylinderOptions(data || []);
+            refreshDependentFilters();
+            filterTable();
+
+            if (selectedCylinderId && cylinderRows.some(r => Number(r.id) === Number(selectedCylinderId))) {
+                selectCylinder(selectedCylinderId);
+            } else {
+                setDetailPanelsVisible(false);
+                document.getElementById('changePointTableBody').innerHTML = '<tr><td colspan="8" class="text-muted py-4">请先选择翻转缸</td></tr>';
+                updateAddButtonState();
+            }
+        })
+        .catch(err => {
+            console.error('加载气缸失败', err);
+            setDetailPanelsVisible(false);
+            document.getElementById('cylinderTableBody').innerHTML = '<tr><td colspan="5" class="text-danger py-4">翻转缸清单加载失败，请稍后重试</td></tr>';
+            updateAddButtonState();
+        });
+
+    document.getElementById('openAddChangePointBtn').addEventListener('click', openAddChangePointModal);
+    document.getElementById('manualType').addEventListener('change', syncManualTypeFields);
+    syncManualTypeFields();
+
+    document.getElementById('cylinderTableBody').addEventListener('click', function(evt) {
+        const row = evt.target.closest('.cylinder-pick-row');
+        if (!row) return;
+        const cid = row.getAttribute('data-id');
+        if (!cid) return;
+        selectCylinder(cid);
+    });
+
+    document.getElementById('changePointTableBody').addEventListener('click', function(evt) {
+        const btn = evt.target.closest('.edit-change-point-btn');
+        if (!btn) return;
+        const pointId = btn.getAttribute('data-id');
+        if (!pointId) return;
+        openEditChangePointModal(pointId);
+    });
+}
+
+document.addEventListener('DOMContentLoaded', initializePage);
+</script>
+{% endblock %}

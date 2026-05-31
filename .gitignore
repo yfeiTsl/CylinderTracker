@@ -1,0 +1,30 @@
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Virtual environments
+venv/
+.venv/
+
+# Secrets and local env files
+.env
+.env.*
+!.env.example
+
+# Runtime data
+instance/
+*.db
+*.sqlite
+*.sqlite3
+
+# User uploaded files
+static/uploads/tasks/
+
+# Logs and local tooling
+*.log
+.vscode/
+
+# OS files
+Thumbs.db
+.DS_Store

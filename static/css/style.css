@@ -1,0 +1,112 @@
+/* -----------------------------
+ *  Global Typography & Theme
+ * ----------------------------- */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+body {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    color: #2c3e50;
+    transition: background-color 0.3s;
+}
+
+.custom-bg {
+    background-color: #f7f9fa !important;
+}
+
+/* -----------------------------
+ *  Navbar Customization
+ * ----------------------------- */
+.custom-navbar {
+    background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+    border-bottom: 2px solid rgba(255, 255, 255, 0.1);
+}
+.custom-navbar .navbar-brand {
+    font-size: 1.3rem;
+    letter-spacing: 0.5px;
+}
+.custom-navbar .nav-link {
+    font-weight: 500;
+    position: relative;
+    padding: 0.5rem 1rem;
+    transition: color 0.3s ease;
+}
+.custom-navbar .nav-link:hover {
+    color: #ffd700 !important;
+}
+/* Active Indicator Accent */
+.custom-navbar .nav-link.active::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 10%;
+    width: 80%;
+    height: 3px;
+    background-color: #ffd700;
+    border-radius: 3px;
+}
+
+/* -----------------------------
+ *  Cards & Containers
+ * ----------------------------- */
+.card {
+    border: none;
+    border-radius: 12px;
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+}
+.card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 10px 20px rgba(0, 0, 0, 0.1);
+}
+.card-header {
+    background-color: transparent;
+    border-bottom: 1px solid rgba(0,0,0,0.05);
+    font-weight: 600;
+    border-top-left-radius: 12px !important;
+    border-top-right-radius: 12px !important;
+}
+
+/* -----------------------------
+ *  Buttons
+ * ----------------------------- */
+.btn {
+    font-weight: 500;
+    border-radius: 8px;
+    transition: all 0.2s ease;
+}
+.btn:hover {
+    transform: scale(1.02);
+}
+
+/* -----------------------------
+ *  Tables
+ * ----------------------------- */
+.table {
+    vertical-align: middle;
+}
+.table thead th {
+    background-color: #f1f5f9;
+    border-bottom: none;
+    font-weight: 600;
+    color: #475569;
+}
+.table-hover tbody tr:hover {
+    background-color: rgba(30, 60, 114, 0.03);
+}
+
+/* -----------------------------
+ *  Alerts
+ * ----------------------------- */
+.alert {
+    border-radius: 10px;
+    font-weight: 500;
+    border: none;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+}
+
+/* -----------------------------
+ *  Global Page Width
+ * ----------------------------- */
+.page-container {
+    max-width: calc(100vw - 200px) !important;
+}

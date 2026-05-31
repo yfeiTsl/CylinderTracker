@@ -1,0 +1,265 @@
+﻿{% extends "base.html" %}
+{% block content %}
+<div class="row mb-4">
+    <div class="col-md-12">
+        <h2 class="mb-4">管理者监控报表</h2>
+        
+        <!-- KPI 概览 -->
+        <div class="row mb-4 gap-y-3">
+            <div class="col-md-4">
+                <div class="card text-white bg-gradient mb-3 shadow h-100 border-0" style="background: linear-gradient(135deg, #0d6efd, #0dcaf0);">
+                    <div class="card-body position-relative overflow-hidden">
+                        <i class="bi bi-layers position-absolute text-white opacity-25" style="font-size: 5rem; top: -15px; right: -10px;"></i>
+                        <h6 class="card-title text-uppercase fw-bold opacity-75">系统纳管总数</h6>
+                        <h2 class="display-4 fw-bold mt-2 mb-0">{{ total_cyls }} <span class="fs-6 fw-normal">个气缸</span></h2>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card text-white bg-gradient mb-3 shadow h-100 border-0" style="background: linear-gradient(135deg, #dc3545, #fd7e14);">
+                    <div class="card-body position-relative overflow-hidden">
+                        <i class="bi bi-exclamation-triangle position-absolute text-white opacity-25" style="font-size: 5rem; top: -15px; right: -10px;"></i>
+                        <h6 class="card-title text-uppercase fw-bold opacity-75">当前逾期待检风险</h6>
+                        <h2 class="display-4 fw-bold mt-2 mb-0">{{ overdue_count }} <span class="fs-6 fw-normal">个气缸未按期巡检</span></h2>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card text-white bg-gradient mb-3 shadow h-100 border-0" style="background: linear-gradient(135deg, #ffc107, #ff9800);">
+                    <div class="card-body position-relative overflow-hidden">
+                        <i class="bi bi-arrow-repeat position-absolute text-white opacity-25" style="font-size: 5rem; top: -15px; right: -10px;"></i>
+                        <h6 class="card-title text-dark text-uppercase fw-bold opacity-75">历史更换总次数</h6>
+                        <h2 class="display-4 text-dark fw-bold mt-2 mb-0">{{ total_replacements }} <span class="fs-6 fw-normal">次更换记录</span></h2>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 详细报表区 -->
+        <div class="row">
+            <!-- 高晃动量预警 Top 5 -->
+            <div class="col-md-6 mb-4">
+                <div class="card shadow-sm h-100">
+                    <div class="card-header bg-white">
+                        <h5 class="card-title mb-0">🚨 当前最高晃动量预警 (Top 5)</h5>
+                    </div>
+                    <div class="card-body p-0">
+                        <table class="table table-hover table-striped mb-0 text-center">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>气缸编号 [工位]</th>
+                                    <th>最新一次晃动量</th>
+                                    <th>警戒线</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% if top_risks %}
+                                    {% for r in top_risks %}
+                                    <tr>
+                                        <td><strong>{{ r.code }}</strong> <br><small class="text-muted">{{ r.location }}</small></td>
+                                        <td><span class="text-danger fw-bold">{{ r.max_shake | round(2) }} mm</span></td>
+                                        <td>{{ r.threshold | round(2) }} mm</td>
+                                    </tr>
+                                    {% endfor %}
+                                {% else %}
+                                    <tr><td colspan="3" class="text-muted">暂无巡检数据</td></tr>
+                                {% endif %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 频繁更换排名 Top 5 -->
+            <div class="col-md-6 mb-4">
+                <div class="card shadow-sm h-100">
+                    <div class="card-header bg-white">
+                        <h5 class="card-title mb-0">🔄 频繁更换气缸排名 (Top 5)</h5>
+                    </div>
+                    <div class="card-body">
+                        {% if top_replaced %}
+                            <canvas id="replaceChart" height="250"></canvas>
+                        {% else %}
+                            <p class="text-muted text-center mt-5">暂无更换记录</p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 新增分布图表区 -->
+        <div class="row">
+            <!-- 晃动量等级分布 (柱状图) -->
+            <div class="col-md-6 mb-4">
+                <div class="card shadow-sm h-100">
+                    <div class="card-header bg-white">
+                        <h5 class="card-title mb-0">📊 当前所有气缸晃动量等级分布</h5>
+                    </div>
+                    <div class="card-body">
+                        <canvas id="shakeDistBarChart" height="250"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 晃动量等级占比 (饼图) -->
+            <div class="col-md-6 mb-4">
+                <div class="card shadow-sm h-100">
+                    <div class="card-header bg-white">
+                        <h5 class="card-title mb-0">🥧 当前所有气缸晃动量等级占比</h5>
+                    </div>
+                    <div class="card-body d-flex justify-content-center">
+                        <div style="width: 350px; max-width: 100%;">
+                            <canvas id="shakeDistPieChart" height="250"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 各班组巡检工作量分布 -->
+        <div class="row">
+            <div class="col-md-12 mb-4">
+                <div class="card shadow-sm">
+                    <div class="card-header bg-white">
+                        <h5 class="card-title mb-0">👥 各班组/操作人巡检工作量分布</h5>
+                    </div>
+                    <div class="card-body d-flex justify-content-center">
+                        <div style="width: 500px; max-width: 100%;">
+                            {% if workload_keys %}
+                                <canvas id="workloadChart" height="250"></canvas>
+                            {% else %}
+                                <p class="text-muted text-center mt-5">暂无巡检工作量记录</p>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+    // 渲染频繁更换柱状图
+    {% if top_replaced %}
+    const replaceCtx = document.getElementById('replaceChart').getContext('2d');
+    const replaceData = [
+        {% for cr in top_replaced %}
+            { label: '{{ cr.code }} ({{ cr.location }})', count: {{ cr.count }} },
+        {% endfor %}
+    ];
+    new Chart(replaceCtx, {
+        type: 'bar',
+        data: {
+            labels: replaceData.map(d => d.label),
+            datasets: [{
+                label: '更换总次数',
+                data: replaceData.map(d => d.count),
+                backgroundColor: 'rgba(255, 165, 0, 0.6)',
+                borderColor: 'rgba(255, 165, 0, 1)',
+                borderWidth: 1
+            }]
+        },
+        options: {
+            maintainAspectRatio: false,
+            scales: {
+                y: { beginAtZero: true, ticks: { stepSize: 1 } }
+            }
+        }
+    });
+    {% endif %}
+
+    {% if shake_dist %}
+    const shakeLabels = ['0mm', '0-2mm', '2-5mm', '>5mm'];
+    const shakeData = [
+        {{ shake_dist['0mm'] }}, 
+        {{ shake_dist['0-2mm'] }}, 
+        {{ shake_dist['2-5mm'] }}, 
+        {{ shake_dist['>5mm'] }}
+    ];
+    const shakeColors = [
+        'rgba(75, 192, 192, 0.7)', // 绿
+        'rgba(54, 162, 235, 0.7)', // 蓝
+        'rgba(255, 206, 86, 0.7)', // 黄
+        'rgba(255, 99, 132, 0.7)'  // 红
+    ];
+    const shakeBorderColors = [
+        'rgba(75, 192, 192, 1)',
+        'rgba(54, 162, 235, 1)',
+        'rgba(255, 206, 86, 1)',
+        'rgba(255, 99, 132, 1)'
+    ];
+
+    // 分布柱状图
+    new Chart(document.getElementById('shakeDistBarChart').getContext('2d'), {
+        type: 'bar',
+        data: {
+            labels: shakeLabels,
+            datasets: [{
+                label: '气缸数量 (个)',
+                data: shakeData,
+                backgroundColor: shakeColors,
+                borderColor: shakeBorderColors,
+                borderWidth: 1
+            }]
+        },
+        options: {
+            maintainAspectRatio: false,
+            scales: {
+                y: { beginAtZero: true, ticks: { stepSize: 1 } }
+            },
+            plugins: {
+                legend: { display: false }
+            }
+        }
+    });
+
+    // 分布饼图
+    new Chart(document.getElementById('shakeDistPieChart').getContext('2d'), {
+        type: 'pie',
+        data: {
+            labels: shakeLabels,
+            datasets: [{
+                data: shakeData,
+                backgroundColor: shakeColors,
+                borderColor: '#ffffff',
+                borderWidth: 1
+            }]
+        },
+        options: {
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { position: 'right' }
+            }
+        }
+    });
+    {% endif %}
+
+    // 渲染班组工作量饼图
+    {% if workload_keys %}
+    const workloadCtx = document.getElementById('workloadChart').getContext('2d');
+    new Chart(workloadCtx, {
+        type: 'doughnut',
+        data: {
+            labels: {{ workload_keys | tojson }},
+            datasets: [{
+                data: {{ workload_values | tojson }},
+                backgroundColor: [
+                    '#4dc9f6', '#f67019', '#f53794', '#537bc4',
+                    '#acc236', '#166a8f', '#00a950', '#58595b', '#8549ba'
+                ],
+                borderWidth: 1
+            }]
+        },
+        options: {
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { position: 'right' }
+            }
+        }
+    });
+    {% endif %}
+});
+</script>
+{% endblock %}

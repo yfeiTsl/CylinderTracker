@@ -1,0 +1,418 @@
+﻿{% extends "base.html" %}
+{% block content %}
+<style>
+    .cylinder-ledger-table tbody td {
+        font-size: 0.875rem;
+    }
+</style>
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h3 class="fw-bold mb-0"><i class="bi bi-card-list text-primary me-2"></i>翻转缸台账管理</h3>
+    <div>
+        <button class="btn btn-outline-danger shadow-sm me-2 fw-bold" onclick="submitBatchDelete()">
+            <i class="bi bi-trash3 me-1"></i>批量删除
+        </button>
+        <button class="btn btn-primary shadow-sm me-2 fw-bold" data-bs-toggle="modal" data-bs-target="#addModal">
+            <i class="bi bi-plus-circle me-1"></i>手动添加
+        </button>
+        <a class="btn btn-outline-success shadow-sm me-2 fw-bold" href="{{ url_for('export_cylinders') }}">
+            <i class="bi bi-file-earmark-excel me-1"></i>导出Excel
+        </a>
+        <button class="btn btn-success shadow-sm fw-bold" data-bs-toggle="modal" data-bs-target="#importModal">
+            <i class="bi bi-file-earmark-spreadsheet me-1"></i>批量导入台账
+        </button>
+    </div>
+</div>
+
+<!-- 筛选与搜索工具�?-->
+<div class="card shadow-sm mb-4 border-0">
+    <div class="card-body bg-light rounded-3 py-3">
+        <div class="row g-2">
+            <div class="col-md-2">
+                <div class="input-group border bg-white rounded-3 shadow-sm" style="overflow: hidden;">
+                    <span class="input-group-text bg-white border-0 text-muted border-end-0"><i class="bi bi-search"></i></span>
+                    <input type="text" id="searchInput" class="form-control border-0" placeholder="模糊搜索..." onkeyup="filterTable()" value="{{ filter_q or '' }}">
+                </div>
+            </div>
+            <div class="col-md-2">
+                <select id="teamFilter" class="form-select shadow-sm border-0" onchange="filterTable()">
+                    <option value="">👥 所有区域</option>
+                    {% if show_my_area_filter and my_area %}
+                    <option value="__mine__" {% if filter_team == '__mine__' %}selected{% endif %}>⭐ 仅看我的区域（{{ my_area }}）</option>
+                    {% endif %}
+                    {% for item in team_options %}
+                    <option value="{{ item }}" {% if filter_team == item %}selected{% endif %}>{{ item }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select id="brandFilter" class="form-select shadow-sm border-0" onchange="filterTable()">
+                    <option value="">🔖 所有品牌</option>
+                    {% for item in brand_options %}
+                    <option value="{{ item }}" {% if filter_brand == item %}selected{% endif %}>{{ item }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select id="equipFilter" class="form-select shadow-sm border-0" onchange="filterTable()">
+                    <option value="">⚙️ 所有设备</option>
+                    {% for item in equip_options %}
+                    <option value="{{ item }}" {% if filter_equip == item %}selected{% endif %}>{{ item }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select id="locPrefixFilter" class="form-select shadow-sm border-0" onchange="filterTable()">
+                    <option value="">📍 所有工位</option>
+                    {% for item in loc_prefix_options %}
+                    <option value="{{ item }}" {% if filter_loc_prefix == item %}selected{% endif %}>{{ item }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2 d-flex justify-content-md-end">
+                <button class="btn btn-outline-secondary shadow-sm text-nowrap w-100" onclick="resetFilters()">重置</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow border-0">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+
+<form id="batchDeleteForm" action="{{ url_for('batch_delete_cylinders') }}" method="POST">
+<table class="table table-hover table-striped bg-white align-middle mb-0 text-center cylinder-ledger-table">
+    <thead class="table-light">
+                        <tr>
+                            <th>序号</th>
+                            <th>区域</th>
+                            <th>工位</th>
+                            <th>气缸型号</th>
+                            <th>所属设备</th>
+                            <th>品牌</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+    <tbody id="cylinderTableBody">
+        {% for cyl in cylinders %}
+        <tr data-max-shake="{{ cyl.max_shake }}" data-inspector="{{ cyl.last_inspector }}" data-freq="{{ cyl.frequency }}" data-status="{{ cyl.is_completed }}">
+            <td>
+                <input type="checkbox" class="form-check-input item-check me-1" name="cylinder_ids" value="{{ cyl.id }}">
+                {{ page_start_index + loop.index }}
+            </td>
+            <td>
+                {% if cyl.model_type %}{{ cyl.model_type }}{% else %}<span class="text-muted small">{{ cyl.cylinder_code }}</span>{% endif %}
+            </td>
+            <td>{{ cyl.area or cyl.team or '未分配' }}</td>
+            <td>{{ cyl.location }}</td>
+            <td>{{ cyl.equipment or '-' }}</td>
+            <td>{{ cyl.brand or '-' }}</td>
+            <td>
+                  <button type="button" class="btn btn-sm btn-outline-secondary mb-1" 
+                          data-bs-toggle="modal" 
+                          data-bs-target="#editModal"
+                          data-cyl-id="{{ cyl.id }}"
+                            data-cyl-code="{{ cyl.cylinder_code | default('', true) }}"
+                            data-cyl-loc="{{ cyl.location | default('', true) }}"
+                            data-cyl-team="{{ cyl.team | default('通用', true) }}"
+                            data-cyl-freq="{{ cyl.frequency | default('week', true) }}"
+                            data-cyl-model="{{ cyl.model_type | default('', true) }}"
+                            data-cyl-area="{{ cyl.area | default('', true) }}"
+                            data-cyl-brand="{{ cyl.brand | default('', true) }}"
+                            data-cyl-equip="{{ cyl.equipment | default('', true) }}">编辑</button>
+                <a href="{{ url_for('trends', cid=cyl.id) }}" class="btn btn-sm btn-outline-primary mb-1">变化点</a>
+                <form action="{{ url_for('delete_cylinder', id=cyl.id) }}" method="POST" class="d-inline mb-1" onsubmit="return confirm('删除将清除该气缸的所有历史记录！确定删除吗？');">
+                    <button type="submit" class="btn btn-sm btn-outline-danger">删除</button>
+                </form>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+</form>
+</div>
+</div>
+</div>
+
+{% if total_pages > 1 %}
+<div class="d-flex justify-content-between align-items-center mt-3 px-1">
+    <div class="text-muted small">共 {{ total_count }} 条，每页 {{ per_page }} 条</div>
+    <nav aria-label="台账分页">
+        <ul class="pagination pagination-sm mb-0">
+            <li class="page-item {% if page <= 1 %}disabled{% endif %}">
+                <a class="page-link" href="{% if page <= 1 %}#{% else %}{{ url_for('cylinders', page=page-1, q=filter_q, team=filter_team, brand=filter_brand, equip=filter_equip, loc_prefix=filter_loc_prefix) }}{% endif %}">上一页</a>
+            </li>
+            {% for p in page_numbers %}
+                <li class="page-item {% if p == page %}active{% endif %}">
+                    <a class="page-link" href="{{ url_for('cylinders', page=p, q=filter_q, team=filter_team, brand=filter_brand, equip=filter_equip, loc_prefix=filter_loc_prefix) }}">{{ p }}</a>
+                </li>
+            {% endfor %}
+            <li class="page-item {% if page >= total_pages %}disabled{% endif %}">
+                <a class="page-link" href="{% if page >= total_pages %}#{% else %}{{ url_for('cylinders', page=page+1, q=filter_q, team=filter_team, brand=filter_brand, equip=filter_equip, loc_prefix=filter_loc_prefix) }}{% endif %}">下一页</a>
+            </li>
+        </ul>
+    </nav>
+</div>
+{% endif %}
+
+<!-- Add Modal -->
+<div class="modal fade" id="addModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form action="{{ url_for('add_cylinder') }}" method="POST">
+          <div class="modal-header">
+            <h5 class="modal-title">手动添加台账</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body">
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label>气缸型号</label>
+                    <input type="text" name="model_type" class="form-control">
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label>责任区域</label>
+                    <select name="area" class="form-select">
+                        <option value="">请选择</option>
+                        <option value="2.1门区">2.1门区</option>
+                        <option value="2.1底板">2.1底板</option>
+                        <option value="2.1主线一">2.1主线一</option>
+                        <option value="2.1主线二">2.1主线二</option>
+                        <option value="2.2门区">2.2门区</option>
+                        <option value="2.2底板">2.2底板</option>
+                        <option value="2.2主线一">2.2主线一</option>
+                        <option value="2.2主线二">2.2主线二</option>
+                    </select>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label>安装工位</label>
+                    <input type="text" name="location" class="form-control" required>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label>气缸品牌</label>
+                    <input type="text" name="brand" class="form-control">
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label>所属设备</label>
+                    <input type="text" name="equipment" class="form-control">
+                </div>
+            </div>
+          </div>
+                 <div class="modal-footer">
+            <button type="submit" class="btn btn-primary">添加</button>
+          </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Edit Modal -->
+<div class="modal fade" id="editModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form id="editForm" method="POST">
+          <div class="modal-header">
+            <h5 class="modal-title">修改翻转缸台账</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body">
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label>气缸型号</label>
+                    <input type="text" name="model_type" id="edit_model_type" class="form-control">
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label>责任区域</label>
+                    <select name="area" id="edit_area" class="form-select">
+                        <option value="">请选择</option>
+                        <option value="2.1门区">2.1门区</option>
+                        <option value="2.1底板">2.1底板</option>
+                        <option value="2.1主线一">2.1主线一</option>
+                        <option value="2.1主线二">2.1主线二</option>
+                        <option value="2.2门区">2.2门区</option>
+                        <option value="2.2底板">2.2底板</option>
+                        <option value="2.2主线一">2.2主线一</option>
+                        <option value="2.2主线二">2.2主线二</option>
+                    </select>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label>安装工位</label>
+                    <input type="text" name="location" id="edit_location" class="form-control" required>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label>气缸品牌</label>
+                    <input type="text" name="brand" id="edit_brand" class="form-control">
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label>所属设备</label>
+                    <input type="text" name="equipment" id="edit_equip" class="form-control">
+                </div>
+                
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="submit" class="btn btn-primary">保存修改</button>
+          </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Import Modal -->
+<div class="modal fade" id="importModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form action="{{ url_for('import_data') }}" method="POST" enctype="multipart/form-data">
+          <div class="modal-header">
+            <h5 class="modal-title">批量导入 (Excel / CSV)</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body">
+            <p><strong>请确保您的批量导入文件包含以下表头：</strong></p>
+            <p><code>区域</code>, <code>工位</code>, <code>气缸型号</code>, <code>气缸品牌</code>, <code>所属设备</code>, <code>打开位晃动量（单位mm�?/code>, <code>夹紧晃动量（单位mm�?/code></p>
+            <div class="alert alert-info py-2" role="alert" style="font-size: 0.9em;">
+                <i class="bi bi-info-circle me-1"></i> 若无单独的“编号/代号”列，系统将根据上述字段自动拼接生成唯一主键；支持附带最新晃动量自动产生巡检记录�?
+            </div>
+            <input type="file" name="file" class="form-control mt-3" accept=".csv, .xlsx" required>
+          </div>
+          <div class="modal-footer">
+            <button type="submit" class="btn btn-success">上传导入</button>
+          </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+
+
+<script>
+function toggleAll(source) {
+    const checkboxes = document.querySelectorAll('.item-check');
+    checkboxes.forEach(cb => cb.checked = source.checked);
+}
+
+function submitBatchDelete() {
+    const selected = document.querySelectorAll('.item-check:checked');
+    if (selected.length === 0) {
+        alert('请先勾选要删除的记录！');
+        return;
+    }
+    if (confirm('确定要删除选中的 ' + selected.length + ' 条记录吗？')) {
+        document.getElementById('batchDeleteForm').submit();
+    }
+}
+
+function openBatchUpdateModal() {
+    const selected = document.querySelectorAll('.item-check:checked');
+    if (selected.length === 0) {
+        alert('请先勾选要修改的台账！');
+        return;
+    }
+    
+    const ids = Array.from(selected).map(cb => cb.value).join(',');
+    document.getElementById('batch_update_ids').value = ids;
+    var myModal = new bootstrap.Modal(document.getElementById('batchUpdateModal'));
+    myModal.show();
+}
+
+let cylinderFilterTimer = null;
+
+function applyCylinderFilters() {
+    const params = new URLSearchParams();
+    const searchInput = document.getElementById('searchInput');
+    const teamFilter = document.getElementById('teamFilter');
+    const brandFilter = document.getElementById('brandFilter');
+    const equipFilter = document.getElementById('equipFilter');
+    const locPrefixFilter = document.getElementById('locPrefixFilter');
+
+    const q = (searchInput ? searchInput.value : '').trim();
+    const team = (teamFilter ? teamFilter.value : '').trim();
+    const brand = (brandFilter ? brandFilter.value : '').trim();
+    const equip = (equipFilter ? equipFilter.value : '').trim();
+    const locPrefix = (locPrefixFilter ? locPrefixFilter.value : '').trim();
+
+    if (q) params.set('q', q);
+    if (team) params.set('team', team);
+    if (brand) params.set('brand', brand);
+    if (equip) params.set('equip', equip);
+    if (locPrefix) params.set('loc_prefix', locPrefix);
+
+    const query = params.toString();
+    const target = "{{ url_for('cylinders') }}" + (query ? ('?' + query) : '');
+    window.location.href = target;
+}
+
+function filterTable() {
+    if (cylinderFilterTimer) {
+        clearTimeout(cylinderFilterTimer);
+    }
+    cylinderFilterTimer = setTimeout(applyCylinderFilters, 220);
+}
+
+function resetFilters() {
+    document.getElementById('searchInput').value = '';
+    document.getElementById('teamFilter').value = '';
+    document.getElementById('brandFilter').value = '';
+    document.getElementById('equipFilter').value = '';
+    document.getElementById('locPrefixFilter').value = '';
+    applyCylinderFilters();
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    var editModal = document.getElementById('editModal');
+    if (editModal) {
+        editModal.addEventListener('show.bs.modal', function (event) {
+            var button = event.relatedTarget;
+            var id = button.getAttribute('data-cyl-id');
+            var loc = button.getAttribute('data-cyl-loc');
+            var model = button.getAttribute('data-cyl-model');
+            var area = button.getAttribute('data-cyl-area');
+            var brand = button.getAttribute('data-cyl-brand');
+            var equip = button.getAttribute('data-cyl-equip');
+            
+            document.getElementById('editForm').action = "/cylinder/edit/" + id;
+            if(document.getElementById('edit_location')) document.getElementById('edit_location').value = loc || '';
+            if(document.getElementById('edit_model_type')) document.getElementById('edit_model_type').value = model || '';
+            if(document.getElementById('edit_area')) document.getElementById('edit_area').value = area || '';
+            if(document.getElementById('edit_brand')) document.getElementById('edit_brand').value = brand || '';
+            if(document.getElementById('edit_equip')) document.getElementById('edit_equip').value = equip || '';
+        });
+    }
+});
+</script>
+
+<div class="modal fade" id="batchUpdateModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form action="{{ url_for('batch_update_cylinders') }}" method="POST">
+          <div class="modal-header">
+            <h5 class="modal-title">批量修改气缸台账</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body">
+            <div class="alert alert-warning">注意：只会更新填写了的字段，留空的字段将保持不变。</div>
+            <input type="hidden" name="cylinder_ids" id="batch_update_ids">
+            <div class="mb-3">
+                <label>修改区域</label>
+                <input type="text" name="area" class="form-control" placeholder="留空则不修改">
+            </div>
+            <div class="mb-3">
+                <label>修改责任班组</label>
+                <input type="text" name="team" class="form-control" placeholder="留空则不修改">
+            </div>
+            <div class="mb-3">
+                <label>修改品牌</label>
+                <input type="text" name="brand" class="form-control" placeholder="留空则不修改">
+            </div>
+            <div class="mb-3">
+                <label>修改所属设备</label>
+                <input type="text" name="equipment" class="form-control" placeholder="留空则不修改">
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="submit" class="btn btn-warning text-white fw-bold">确认批量修改</button>
+          </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

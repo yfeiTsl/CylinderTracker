@@ -1,0 +1,8 @@
+﻿text = open('templates/cylinders.html', encoding='utf-8').read()
+text = text.replace('id="editLocation"', 'id="edit_location"')
+text = text.replace('id="editModelType"', 'id="edit_model_type"')
+text = text.replace('id="editArea"', 'id="edit_area"')
+text = text.replace('id="editBrand"', 'id="edit_brand"')
+text = text.replace('id="editEquipment"', 'id="edit_equip"')
+open('templates/cylinders.html', 'w', encoding='utf-8').write(text)
+print('IDs fixed.')

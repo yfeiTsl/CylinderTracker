@@ -1,0 +1,368 @@
+{% extends "base.html" %}
+{% block content %}
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+
+<style>
+    .overview-head {
+        border-left: 4px solid #2a5298;
+        padding-left: 12px;
+    }
+    .kpi-card {
+        border-radius: 12px;
+        border: 1px solid #e9eef6;
+        background: #ffffff;
+        height: 100%;
+    }
+    .kpi-label {
+        font-size: 0.82rem;
+        color: #64748b;
+        margin-bottom: 4px;
+    }
+    .kpi-value {
+        font-size: 1.6rem;
+        font-weight: 700;
+        color: #1f2937;
+        line-height: 1.1;
+    }
+    .kpi-sub {
+        font-size: 0.8rem;
+        color: #6b7280;
+        margin-top: 4px;
+    }
+    .stat-card {
+        border-radius: 12px;
+        border: 1px solid #e9eef6;
+        background: #fff;
+        height: 100%;
+    }
+    .stat-title {
+        font-weight: 700;
+        color: #334155;
+        font-size: 1rem;
+        margin-bottom: 0;
+    }
+    .stat-chart {
+        height: 320px;
+        width: 100%;
+    }
+    .task-chart {
+        height: 340px;
+        width: 100%;
+    }
+    .risk-table th {
+        font-size: 0.84rem;
+        color: #475569;
+    }
+    .risk-table td {
+        font-size: 0.88rem;
+    }
+    .task-summary-item {
+        border: 1px solid #e9eef6;
+        border-radius: 10px;
+        background: #f8fafc;
+        padding: 10px 12px;
+    }
+    .task-summary-item .value {
+        font-size: 1.1rem;
+        font-weight: 700;
+        color: #1f2937;
+    }
+    .task-summary-item .label {
+        font-size: 0.78rem;
+        color: #64748b;
+    }
+    .cycle-rate {
+        font-weight: 700;
+        color: #0f172a;
+    }
+    .cycle-count {
+        color: #475569;
+        font-size: 0.86rem;
+    }
+</style>
+
+<div class="mb-3">
+    <div class="overview-head">
+        <h3 class="mb-1 fw-bold"><i class="bi bi-speedometer2 me-2"></i>系统总览与统计</h3>
+        <div class="text-muted small">更新日期：{{ today_date }}</div>
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-6 col-xl-2">
+        <div class="kpi-card p-3">
+            <div class="kpi-label">纳管气缸总数</div>
+            <div class="kpi-value">{{ total_cyls }}</div>
+            <div class="kpi-sub">设备对象总量</div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-2">
+        <div class="kpi-card p-3">
+            <div class="kpi-label">已有巡检数据</div>
+            <div class="kpi-value">{{ inspected_cyls }}</div>
+            <div class="kpi-sub">未记录 {{ uninspected_cyls }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-2">
+        <div class="kpi-card p-3">
+            <div class="kpi-label">逾期待检</div>
+            <div class="kpi-value">{{ overdue_count }}</div>
+            <div class="kpi-sub">占比 {{ overdue_rate }}%</div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-2">
+        <div class="kpi-card p-3">
+            <div class="kpi-label">高风险数量 (>5mm)</div>
+            <div class="kpi-value">{{ high_risk_count }}</div>
+            <div class="kpi-sub">中风险 {{ medium_risk_count }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-2">
+        <div class="kpi-card p-3">
+            <div class="kpi-label">任务总数</div>
+            <div class="kpi-value">{{ task_total }}</div>
+            <div class="kpi-sub">完成 {{ task_completed }} / 进行中 {{ task_in_progress }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-2">
+        <div class="kpi-card p-3">
+            <div class="kpi-label">任务完成率</div>
+            <div class="kpi-value">{{ task_completion_rate }}%</div>
+            <div class="kpi-sub">逾期占比 {{ task_overdue_rate }}%</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-4 d-flex">
+        <div class="stat-card p-3 w-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h5 class="stat-title">按品牌统计</h5>
+            </div>
+            {% if brand_keys and brand_keys|length > 0 %}
+                <div id="brandPieChart" class="stat-chart"></div>
+            {% else %}
+                <div class="d-flex align-items-center justify-content-center text-muted" style="height:320px;">暂无品牌数据</div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="col-lg-4 d-flex">
+        <div class="stat-card p-3 w-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h5 class="stat-title">按区域统计</h5>
+            </div>
+            {% if area_keys and area_keys|length > 0 %}
+                <div id="areaStatChart" class="stat-chart"></div>
+            {% else %}
+                <div class="d-flex align-items-center justify-content-center text-muted" style="height:320px;">暂无区域数据</div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="col-lg-4 d-flex">
+        <div class="stat-card p-3 w-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h5 class="stat-title">按所属设备统计</h5>
+            </div>
+            {% if equipment_keys and equipment_keys|length > 0 %}
+                <div id="equipmentPieChart" class="stat-chart"></div>
+            {% else %}
+                <div class="d-flex align-items-center justify-content-center text-muted" style="height:320px;">暂无设备数据</div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="col-lg-6 d-flex">
+        <div class="stat-card p-3 w-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h5 class="stat-title">晃动等级分布</h5>
+            </div>
+            {% set shake_total = shake_dist['0mm'] + shake_dist['0-2mm'] + shake_dist['2-5mm'] + shake_dist['>5mm'] %}
+            {% if shake_total > 0 %}
+                <div id="shakeDistPieChart" class="stat-chart"></div>
+            {% else %}
+                <div class="d-flex align-items-center justify-content-center text-muted" style="height:320px;">暂无晃动分布数据</div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="col-lg-6 d-flex">
+        <div class="stat-card p-3 w-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h5 class="stat-title">任务总览（按晃动量档位）</h5>
+            </div>
+            {% set task_cycle_total = shake_cycle_overview | sum(attribute='total') %}
+            {% if task_cycle_total > 0 %}
+                <div id="taskOverviewChart" class="task-chart"></div>
+                <div class="text-muted small mt-2">柱状：本周期应执行次数/已执行次数；折线：当前周期完成率（%）。</div>
+            {% else %}
+                <div class="d-flex align-items-center justify-content-center text-muted" style="height:340px;">暂无任务数据</div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="col-lg-12 d-flex">
+        <div class="stat-card p-3 w-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h5 class="stat-title">近30天更换记录</h5>
+            </div>
+            <div class="row g-2">
+                <div class="col-md-4">
+                    <div class="task-summary-item">
+                        <div class="label">近30天更换次数</div>
+                        <div class="value">{{ replacements_30d }}</div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="task-summary-item">
+                        <div class="label">历史更换总记录</div>
+                        <div class="value">{{ total_replacements }}</div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="task-summary-item">
+                        <div class="label">巡检覆盖率</div>
+                        <div class="value">{{ inspect_coverage }}%</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    function buildCategoryBarChart(elId, labels, values, color) {
+        const chart = echarts.init(document.getElementById(elId));
+        chart.setOption({
+            tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+            grid: { left: '3%', right: '4%', bottom: '3%', top: '8%', containLabel: true },
+            xAxis: { type: 'value', minInterval: 1 },
+            yAxis: {
+                type: 'category',
+                data: labels,
+                axisLabel: { width: 100, overflow: 'truncate' }
+            },
+            series: [{
+                name: '数量',
+                type: 'bar',
+                barMaxWidth: 24,
+                data: values,
+                itemStyle: { color: color, borderRadius: [0, 5, 5, 0] },
+                label: { show: true, position: 'right' }
+            }]
+        });
+        window.addEventListener('resize', function () { chart.resize(); });
+    }
+
+    function buildDonutChart(elId, labels, values, colors) {
+        const chart = echarts.init(document.getElementById(elId));
+        const pieData = labels.map((name, idx) => ({ name: name, value: values[idx] || 0 }));
+        chart.setOption({
+            tooltip: { trigger: 'item' },
+            legend: { bottom: 0, icon: 'circle' },
+            color: colors,
+            series: [{
+                name: '数量',
+                type: 'pie',
+                radius: ['44%', '72%'],
+                itemStyle: { borderRadius: 8, borderColor: '#fff', borderWidth: 2 },
+                label: { formatter: '{b}\n{c}' },
+                data: pieData
+            }]
+        });
+        window.addEventListener('resize', function () { chart.resize(); });
+    }
+
+    {% set shake_total = shake_dist['0mm'] + shake_dist['0-2mm'] + shake_dist['2-5mm'] + shake_dist['>5mm'] %}
+    {% if shake_total > 0 %}
+    buildDonutChart(
+        'shakeDistPieChart',
+        ['0mm', '0-2mm', '2-5mm', '>5mm'],
+        [{{ shake_dist['0mm'] }}, {{ shake_dist['0-2mm'] }}, {{ shake_dist['2-5mm'] }}, {{ shake_dist['>5mm'] }}],
+        ['#0ea5e9', '#10b981', '#f59e0b', '#ef4444']
+    );
+    {% endif %}
+
+    {% if area_keys and area_keys|length > 0 %}
+    buildCategoryBarChart('areaStatChart', {{ area_keys | tojson }}, {{ area_values | tojson }}, '#0ea5e9');
+    {% endif %}
+
+    {% if equipment_keys and equipment_keys|length > 0 %}
+    buildDonutChart('equipmentPieChart', {{ equipment_keys | tojson }}, {{ equipment_values | tojson }}, ['#8b5cf6', '#14b8a6', '#f59e0b', '#3b82f6', '#ef4444', '#22c55e', '#f97316']);
+    {% endif %}
+
+    {% if brand_keys and brand_keys|length > 0 %}
+    buildDonutChart('brandPieChart', {{ brand_keys | tojson }}, {{ brand_values | tojson }}, ['#10b981', '#0ea5e9', '#f59e0b', '#7c3aed', '#ef4444', '#14b8a6', '#f97316']);
+    {% endif %}
+
+    {% set task_cycle_total = shake_cycle_overview | sum(attribute='total') %}
+    {% if task_cycle_total > 0 %}
+    const taskChart = echarts.init(document.getElementById('taskOverviewChart'));
+    const taskRows = {{ shake_cycle_overview | tojson }};
+    const taskLabels = taskRows.map(item => item.label);
+    const taskDone = taskRows.map(item => item.done || 0);
+    const taskTotal = taskRows.map(item => item.total || 0);
+    const taskRate = taskRows.map(item => item.completion_rate || 0);
+
+    taskChart.setOption({
+        tooltip: { trigger: 'axis' },
+        legend: { top: 0 },
+        grid: { left: '3%', right: '4%', bottom: '5%', top: '16%', containLabel: true },
+        xAxis: {
+            type: 'category',
+            data: taskLabels
+        },
+        yAxis: [
+            {
+                type: 'value',
+                name: '次数',
+                minInterval: 1
+            },
+            {
+                type: 'value',
+                name: '完成率(%)',
+                min: 0,
+                max: 100
+            }
+        ],
+        series: [
+            {
+                name: '应执行次数',
+                type: 'bar',
+                data: taskTotal,
+                barMaxWidth: 28,
+                itemStyle: { color: '#cbd5e1', borderRadius: [4, 4, 0, 0] }
+            },
+            {
+                name: '已执行次数',
+                type: 'bar',
+                data: taskDone,
+                barMaxWidth: 28,
+                itemStyle: { color: '#3b82f6', borderRadius: [4, 4, 0, 0] }
+            },
+            {
+                name: '当前周期完成率',
+                type: 'line',
+                yAxisIndex: 1,
+                data: taskRate,
+                smooth: false,
+                symbol: 'circle',
+                symbolSize: 8,
+                itemStyle: { color: '#ef4444' },
+                lineStyle: { width: 2, color: '#ef4444' },
+                label: {
+                    show: true,
+                    position: 'top',
+                    formatter: function (p) { return p.value + '%'; }
+                }
+            }
+        ]
+    });
+    window.addEventListener('resize', function () { taskChart.resize(); });
+    {% endif %}
+});
+</script>
+{% endblock %}

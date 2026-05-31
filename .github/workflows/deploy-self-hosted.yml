@@ -1,0 +1,43 @@
+name: Deploy Self Hosted
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: cylindertracker-deploy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: self-hosted
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Deploy on Windows Runner
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $deployRoot = "${{ vars.DEPLOY_ROOT_WINDOWS }}"
+          if ([string]::IsNullOrWhiteSpace($deployRoot)) { $deployRoot = "C:\apps\CylinderTracker" }
+
+          $port = "${{ vars.APP_PORT }}"
+          if ([string]::IsNullOrWhiteSpace($port)) { $port = "5001" }
+
+          ./scripts/deploy.ps1 -SourceDir "${{ github.workspace }}" -DeployRoot $deployRoot -Port ([int]$port)
+
+      - name: Deploy on Linux Runner
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          chmod +x ./scripts/deploy.sh
+          DEPLOY_ROOT="${{ vars.DEPLOY_ROOT_LINUX }}"
+          if [ -z "$DEPLOY_ROOT" ]; then DEPLOY_ROOT="/opt/CylinderTracker"; fi
+
+          APP_PORT="${{ vars.APP_PORT }}"
+          if [ -z "$APP_PORT" ]; then APP_PORT="5001"; fi
+
+          ./scripts/deploy.sh "${{ github.workspace }}" "$DEPLOY_ROOT" "$APP_PORT"
